@@ -13,6 +13,10 @@ import ServiceManagement
     @Published var bridgeError: String?
     @Published private(set) var refreshingProviders: Set<Provider> = []
     @Published private var pollingPreferences: PollingPreferences
+    @Published private(set) var providerOrder: [Provider]
+    @Published private(set) var providerDrag: ProviderCardDrag?
+    // Retain the gesture until mouse-up after Esc, so later drag events cannot restart it.
+    private var dragGestureProvider: Provider?
     @Published private(set) var warningThresholds: WarningThresholds
     @Published var warningSettingsExpanded = false
     var refreshing: Bool { !refreshingProviders.isEmpty }
@@ -39,6 +43,7 @@ import ServiceManagement
     init(preview: Bool = false, defaults: UserDefaults = .standard) {
         isPreview = preview
         self.defaults = defaults
+        providerOrder = ProviderOrder.normalized(preview ? nil : defaults.stringArray(forKey: "serviceOrder"))
         if !preview, let data = defaults.data(forKey: "providerPollingSettings"),
            let preferences = try? JSONDecoder().decode(PollingPreferences.self, from: data) {
             pollingPreferences = preferences
@@ -86,7 +91,7 @@ import ServiceManagement
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                for provider in Provider.allCases where self.configuration(for: provider).canAutomaticallyRefresh {
+                for provider in self.visibleProviders {
                     self.refresh(provider)
                 }
             }
@@ -141,7 +146,7 @@ import ServiceManagement
 
     private func refreshDueProviders() {
         let date = Date()
-        for provider in Provider.allCases where schedule.isDue(provider, configuration: configuration(for: provider),
+        for provider in providerOrder where schedule.isDue(provider, configuration: configuration(for: provider),
                                                                inFlight: refreshingProviders, now: date) {
             refresh(provider)
         }
@@ -163,7 +168,52 @@ import ServiceManagement
     }
 
     var visibleProviders: [Provider] {
-        Provider.allCases.filter { configuration(for: $0).isVisible }
+        providerOrder.filter { configuration(for: $0).isVisible }
+    }
+
+    func setProviderOrder(_ order: [Provider]) {
+        let next = ProviderOrder.normalized(order.map(\.rawValue))
+        guard next != providerOrder else { return }
+        providerOrder = next
+        if !isPreview { defaults.set(next.map(\.rawValue), forKey: "serviceOrder") }
+    }
+
+    func moveProvider(_ provider: Provider, to targetIndex: Int) {
+        var order = providerOrder
+        guard let current = order.firstIndex(of: provider) else { return }
+        let destination = min(max(targetIndex, 0), order.count - 1)
+        guard current != destination else { return }
+        order.remove(at: current)
+        order.insert(provider, at: destination)
+        setProviderOrder(order)
+    }
+
+    func updateProviderDrag(_ provider: Provider, startY: CGFloat, pointerY: CGFloat,
+                            heights: [Provider: CGFloat]) {
+        let layout = ProviderCardLayout(order: providerOrder, heights: heights)
+        if dragGestureProvider == nil {
+            dragGestureProvider = provider
+            providerDrag = ProviderCardDrag(provider: provider, originalOrder: providerOrder,
+                grabOffset: startY - layout.top(of: provider), pointerY: pointerY)
+        }
+        guard dragGestureProvider == provider, var drag = providerDrag else { return }
+        drag.pointerY = pointerY
+        providerDrag = drag
+        if let destination = layout.destination(for: provider, pointerY: pointerY) {
+            moveProvider(provider, to: destination)
+        }
+    }
+
+    @discardableResult func cancelProviderDrag() -> Bool {
+        guard dragGestureProvider != nil else { return false }
+        if let drag = providerDrag { setProviderOrder(drag.originalOrder) }
+        providerDrag = nil
+        return true
+    }
+
+    func finishProviderDrag() {
+        providerDrag = nil
+        dragGestureProvider = nil
     }
 
     func setYellowThreshold(_ percent: Int) {

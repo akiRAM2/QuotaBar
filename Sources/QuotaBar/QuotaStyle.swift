@@ -87,7 +87,9 @@ enum QuotaStyle {
                     .font: NSFont.monospacedSystemFont(ofSize: 8, weight: .medium),
                     .foregroundColor: textColor, .paragraphStyle: style
                 ]
-                (entry.0 as NSString).draw(in: NSRect(x: offset + 19, y: y - 1, width: 11, height: 11), withAttributes: attrs)
+                let label = entry.0 as NSString
+                let textWidth = label.size(withAttributes: attrs).width
+                label.draw(in: NSRect(x: offset + 25 - textWidth / 2, y: y - 1, width: textWidth, height: 11), withAttributes: attrs)
                 let track = NSRect(x: offset + 32, y: y + 2.5, width: 18, height: 4)
                 NSColor.labelColor.withAlphaComponent(0.16).setFill()
                 NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()

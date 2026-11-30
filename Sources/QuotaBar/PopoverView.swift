@@ -3,6 +3,8 @@ import SwiftUI
 struct PopoverView: View {
     @ObservedObject var model: UsageModel
     var width: CGFloat = 390
+    @State private var cardHeights: [Provider: CGFloat] = [:]
+    @State private var hoveredCards: Set<Provider> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
@@ -35,9 +37,23 @@ struct PopoverView: View {
             .labelsHidden()
             .help("メニューバーと詳細画面の数値・バーを、使用量と残量で切り替えます")
 
-            providerCard(.codex, snapshot: model.codex, error: model.codexError)
-            providerCard(.claude, snapshot: model.claude, error: model.claudeError)
-            providerCard(.antigravity, snapshot: model.snapshot(for: .antigravity), error: model.antigravityError)
+            VStack(spacing: ProviderCardLayout.spacing) {
+                ForEach(model.providerOrder, id: \.self) { provider in
+                    providerCard(provider, snapshot: model.snapshot(for: provider), error: model.error(for: provider))
+                        .background(GeometryReader { geometry in
+                            Color.clear.preference(key: CardHeightsKey.self, value: [provider: geometry.size.height])
+                        })
+                        .offset(y: model.providerDrag?.provider == provider
+                            ? model.providerDrag!.offset(in: ProviderCardLayout(order: model.providerOrder, heights: cardHeights)) : 0)
+                        .zIndex(model.providerDrag?.provider == provider ? 1 : 0)
+                        .transaction { transaction in
+                            if model.providerDrag?.provider == provider { transaction.animation = nil }
+                        }
+                }
+            }
+            .coordinateSpace(name: "providerCards")
+            .animation(.easeOut(duration: 0.16), value: model.providerOrder)
+            .onPreferenceChange(CardHeightsKey.self) { cardHeights = $0 }
 
             if let error = model.bridgeError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -65,12 +81,35 @@ struct PopoverView: View {
 
     private func providerCard(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {
         let enabled = model.configuration(for: provider).isEnabled
+        let dragging = model.providerDrag?.provider == provider
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
-                Image(nsImage: ServiceIcons.icon(provider))
-                    .resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
+            HStack(spacing: 6) {
+                HStack(spacing: 7) {
+                    VStack(spacing: 2) {
+                        ForEach(0..<3) { _ in
+                            HStack(spacing: 2) {
+                                Circle().frame(width: 2.2, height: 2.2)
+                                Circle().frame(width: 2.2, height: 2.2)
+                            }
+                        }
+                    }
+                    .frame(width: 9, height: 28)
+                    .foregroundStyle(.secondary)
+                    .opacity(hoveredCards.contains(provider) || dragging ? 0.85 : 0.4)
                     .accessibilityHidden(true)
-                Text(provider.title).font(.system(size: 14, weight: .semibold))
+                    Image(nsImage: ServiceIcons.icon(provider))
+                        .resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
+                        .accessibilityHidden(true)
+                    Text(provider.title).font(.system(size: 14, weight: .semibold)).fixedSize()
+                }
+                .contentShape(Rectangle())
+                .help("上下にドラッグして表示順を変更（メニューバーにも連動）")
+                .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("providerCards"))
+                    .onChanged { value in
+                        model.updateProviderDrag(provider, startY: value.startLocation.y,
+                            pointerY: value.location.y, heights: cardHeights)
+                    }
+                    .onEnded { _ in model.finishProviderDrag() })
                 Spacer()
                 Toggle("表示", isOn: setting(provider, \.isEnabled))
                     .labelsHidden().toggleStyle(.switch).controlSize(.mini).fixedSize()
@@ -94,12 +133,25 @@ struct PopoverView: View {
                     }
                 }
             }
+            .contentShape(Rectangle())
+            .contextMenu {
+                let index = model.providerOrder.firstIndex(of: provider) ?? 0
+                Button("上へ移動（メニューバーでは左へ）") { model.moveProvider(provider, to: index - 1) }
+                    .disabled(index == 0)
+                Button("下へ移動（メニューバーでは右へ）") { model.moveProvider(provider, to: index + 1) }
+                    .disabled(index == model.providerOrder.count - 1)
+            }
             if enabled {
                 providerDetails(provider, snapshot: snapshot, error: error)
             }
         }.padding(15)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.055)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(
+            dragging ? Color.accentColor.opacity(0.75) : Color.primary.opacity(0.055), lineWidth: dragging ? 1.5 : 1))
+        .shadow(color: .black.opacity(dragging ? 0.22 : 0), radius: dragging ? 10 : 0, y: dragging ? 4 : 0)
+        .onHover { hovering in
+            if hovering { hoveredCards.insert(provider) } else { hoveredCards.remove(provider) }
+        }
     }
 
     private func providerDetails(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {
@@ -200,5 +252,12 @@ struct PopoverView: View {
             Stepper(title, value: value, in: range).labelsHidden().fixedSize()
                 .accessibilityLabel("\(title)になる残量の割合を調整")
         }.font(.system(size: 10)).controlSize(.small)
+    }
+}
+
+private struct CardHeightsKey: PreferenceKey {
+    static let defaultValue: [Provider: CGFloat] = [:]
+    static func reduce(value: inout [Provider: CGFloat], nextValue: () -> [Provider: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }

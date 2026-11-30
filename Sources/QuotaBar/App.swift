@@ -4,11 +4,16 @@ import Combine
 import Darwin
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let model = UsageModel()
+    private let model: UsageModel
     private var statusItem: NSStatusItem!
     private var statusView: StatusBarContentView!
     private lazy var details = DetailsPanelController(model: model)
     private var subscription: AnyCancellable?
+
+    init(model: UsageModel) {
+        self.model = model
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let bundleID = Bundle.main.bundleIdentifier,
@@ -80,7 +85,7 @@ import Darwin
     @objc private func openDetails() {
         guard let button = statusItem.button else { return }
         model.now = Date()
-        model.claude = model.store.read(.claude)
+        if !CommandLine.arguments.contains("--preview") { model.claude = model.store.read(.claude) }
         details.show(relativeTo: button)
     }
 
@@ -143,7 +148,7 @@ import Darwin
             return
         }
         let app = NSApplication.shared
-        let delegate = AppDelegate()
+        let delegate = AppDelegate(model: UsageModel(preview: args.contains("--preview")))
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
@@ -155,6 +160,7 @@ import Darwin
     @MainActor private static func renderPreview(to url: URL) throws {
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         let model = UsageModel(preview: true)
+        if CommandLine.arguments.contains("--reordered-preview") { model.moveProvider(.antigravity, to: 0) }
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         if CommandLine.arguments.contains("--exhausted-preview") { model.codex?.fiveHour = UsageWindow(usedPercent: 100, resetsAt: model.codex?.fiveHour?.resetsAt) }
         model.warningSettingsExpanded = CommandLine.arguments.contains("--expanded-settings")
@@ -162,10 +168,12 @@ import Darwin
             model.setConfiguration(PollingConfiguration(intervalMinutes: 15), for: .codex)
             model.setConfiguration(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .antigravity)
         }
+        let dark = CommandLine.arguments.contains("--dark")
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let view = PopoverView(model: model)
-            .environment(\.colorScheme, .light)
+            .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: view)
-        host.appearance = NSAppearance(named: .aqua)
+        host.appearance = app.appearance
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
@@ -186,6 +194,7 @@ import Darwin
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let model = UsageModel(preview: true)
+        if CommandLine.arguments.contains("--reordered-preview") { model.moveProvider(.antigravity, to: 0) }
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         if CommandLine.arguments.contains("--exhausted-preview") { model.codex?.fiveHour = UsageWindow(usedPercent: 100, resetsAt: model.codex?.fiveHour?.resetsAt) }
         if CommandLine.arguments.contains("--hide-all") {

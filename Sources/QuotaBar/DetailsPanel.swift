@@ -51,6 +51,8 @@ private struct BoundedDetailsView: View {
     private weak var anchorButton: NSStatusBarButton?
     private var outsideClick: Any?
     private var localClick: Any?
+    private var localKey: Any?
+    private var hostingView: NSHostingView<BoundedDetailsView>?
     private var observers: [NSObjectProtocol] = []
     private var presentationID = UUID()
     private var openedAt: TimeInterval = 0
@@ -70,7 +72,10 @@ private struct BoundedDetailsView: View {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
-        panel.dismiss = { [weak self] in self?.close() }
+        panel.dismiss = { [weak self] in
+            guard let self else { return }
+            if !self.model.cancelProviderDrag() { self.close() }
+        }
         observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.menuTracking = true }
         })
@@ -110,17 +115,26 @@ private struct BoundedDetailsView: View {
             }
             return event
         }
+        localKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.presentationID == id, event.window === self.panel,
+                  event.keyCode == 53, self.model.cancelProviderDrag() else { return event }
+            return nil
+        }
     }
 
     func updateIfShown() {
-        if isShown { positionAndSize() }
+        // Reordering preserves total height. Avoid rebuilding a measurement host on every
+        // mouse event; defer any incoming snapshot's size change until the drag ends.
+        if isShown && model.providerDrag == nil { positionAndSize() }
     }
 
     func close() {
         presentationID = UUID()
+        model.finishProviderDrag()
         panel.orderOut(nil)
         if let outsideClick { NSEvent.removeMonitor(outsideClick); self.outsideClick = nil }
         if let localClick { NSEvent.removeMonitor(localClick); self.localClick = nil }
+        if let localKey { NSEvent.removeMonitor(localKey); self.localKey = nil }
     }
 
     private func handleOutsideClick(point: NSPoint, time: TimeInterval) {
@@ -144,8 +158,14 @@ private struct BoundedDetailsView: View {
         let height = measurement.fittingSize.height
         let desired = NSSize(width: width, height: height.isFinite && height > 0 ? height : 560)
         let frame = PanelPlacement.frame(anchor: anchor, desiredSize: desired, visibleFrame: screen.visibleFrame)
-        if panel.contentView == nil || panel.frame.size != frame.size {
-            panel.contentView = NSHostingView(rootView: BoundedDetailsView(model: model, size: frame.size))
+        if let hostingView {
+            if panel.frame.size != frame.size {
+                hostingView.rootView = BoundedDetailsView(model: model, size: frame.size)
+            }
+        } else {
+            let host = NSHostingView(rootView: BoundedDetailsView(model: model, size: frame.size))
+            hostingView = host
+            panel.contentView = host
         }
         panel.setFrame(frame, display: true)
     }
