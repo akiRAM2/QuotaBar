@@ -19,7 +19,7 @@ import Darwin
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: StatusBarArtwork.size(for: model).width)
         if let button = statusItem.button {
-            button.target = self; button.action = #selector(togglePopover)
+            configure(button)
             statusView = StatusBarContentView(model: model, frame: button.bounds)
             statusView.autoresizingMask = [.width, .height]
             button.addSubview(statusView)
@@ -37,7 +37,16 @@ import Darwin
     }
 
     private func updateTitle() {
-        statusItem.length = StatusBarArtwork.size(for: model).width
+        let width = StatusBarArtwork.size(for: model).width
+        if statusItem.length != width { statusItem.length = width }
+        if let button = statusItem.button {
+            configure(button)
+            if statusView.superview !== button {
+                statusView.removeFromSuperview()
+                statusView.frame = button.bounds
+                button.addSubview(statusView)
+            }
+        }
         statusView?.needsDisplay = true
         statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >25% / 黄 ≤25% / 赤 ≤10%\n自動更新はサービス別に設定。* は古い値・取得エラー。クリックで詳細。"
         statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
@@ -45,11 +54,40 @@ import Darwin
     }
 
     @objc private func togglePopover() {
+        if NSApp.currentEvent?.type == .rightMouseUp {
+            guard let button = statusItem.button else { return }
+            let menu = NSMenu()
+            let open = NSMenuItem(title: "詳細画面を開く", action: #selector(openDetails), keyEquivalent: "")
+            open.target = self; menu.addItem(open)
+            menu.addItem(.separator())
+            let quit = NSMenuItem(title: "アプリを終了", action: #selector(quitApp), keyEquivalent: "q")
+            quit.target = self; menu.addItem(quit)
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.minY), in: button)
+            return
+        }
         if details.isShown { details.close(); return }
+        openDetails()
+    }
+
+    private func configure(_ button: NSStatusBarButton) {
+        guard button.target !== self || button.action != #selector(togglePopover) else { return }
+        button.target = self; button.action = #selector(togglePopover)
+        button.isEnabled = true
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+    }
+
+    @objc private func openDetails() {
         guard let button = statusItem.button else { return }
         model.now = Date()
         model.claude = model.store.read(.claude)
         details.show(relativeTo: button)
+    }
+
+    @objc private func quitApp() { NSApplication.shared.terminate(nil) }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openDetails()
+        return true
     }
 }
 

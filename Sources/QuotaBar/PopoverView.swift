@@ -25,10 +25,12 @@ struct PopoverView: View {
                     Divider()
                     Button("使用量データの保存先を開く") { NSWorkspace.shared.open(model.store.directory) }
                     Divider()
-                    Button("QuotaBarを終了") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
-                } label: { Image(systemName: "ellipsis.circle").font(.system(size: 17)) }
-                .menuStyle(.borderlessButton).fixedSize().help("設定")
+                    Button("アプリを終了") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
+                } label: { Label("オプション", systemImage: "ellipsis.circle").font(.system(size: 11)) }
+                .menuStyle(.borderlessButton).fixedSize().help("オプション")
             }
+
+            serviceControls
 
             Picker("表示", selection: $model.showsRemaining) {
                 Text("使用量").tag(false)
@@ -51,6 +53,18 @@ struct PopoverView: View {
                 Spacer(minLength: 0)
                 Text(model.showsRemaining ? "残量を表示" : "使用量を表示").foregroundStyle(.secondary)
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
+            Divider()
+            HStack {
+                Link(destination: URL(string: "https://github.com/akiRAM2/QuotaBar")!) {
+                    HStack(spacing: 4) {
+                        Text("akiRAM2 / QuotaBar")
+                        Image(systemName: "arrow.up.right").font(.system(size: 8))
+                    }
+                }.help("GitHubリポジトリを開く")
+                Spacer()
+                Button("アプリを終了") { NSApplication.shared.terminate(nil) }
+                    .buttonStyle(.borderless)
+            }.font(.system(size: 10)).foregroundStyle(.secondary)
         }
         .padding(20).frame(width: width)
         .background(.regularMaterial)
@@ -73,7 +87,6 @@ struct PopoverView: View {
                     Text("未取得").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
-            pollingControls(provider)
             if provider == .antigravity, let groups = model.antigravity?.groups, !groups.isEmpty {
                 Picker("モデル枠", selection: $model.antigravityGroup) {
                     ForEach(groups) { group in Text(group.name).tag(group.name) }
@@ -112,43 +125,57 @@ struct PopoverView: View {
         })
     }
 
-    private func pollingControls(_ provider: Provider) -> some View {
-        let configuration = model.configuration(for: provider)
-        let busy = model.refreshingProviders.contains(provider)
-        return VStack(alignment: .leading, spacing: 8) {
-            Toggle("メニューバーに表示", isOn: setting(provider, \.isVisible))
-                .toggleStyle(.switch).controlSize(.mini)
+    private var serviceControls: some View {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 8) {
-                Toggle("自動更新", isOn: Binding(get: {
-                    model.configuration(for: provider).canAutomaticallyRefresh
-                }, set: { enabled in
-                    var configuration = model.configuration(for: provider)
-                    configuration.isEnabled = enabled
-                    model.setConfiguration(configuration, for: provider)
-                }))
-                    .toggleStyle(.switch).controlSize(.mini).fixedSize()
-                    .disabled(!configuration.isVisible)
-                Spacer(minLength: 0)
-                Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
-                    ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
-                        Text("\(minutes)分").tag(minutes)
+                Text("サービス").frame(maxWidth: .infinity, alignment: .leading)
+                Text("表示").frame(width: 30)
+                Text("自動更新").frame(width: 44)
+                Text("間隔").frame(width: 66)
+                Color.clear.frame(width: 14, height: 1)
+            }.font(.system(size: 9.5)).foregroundStyle(.secondary)
+            ForEach(Provider.allCases, id: \.self) { provider in
+                let configuration = model.configuration(for: provider)
+                let busy = model.refreshingProviders.contains(provider)
+                HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        Image(nsImage: BrandAssets.logo(provider, dark: colorScheme == .dark))
+                            .resizable().scaledToFit().frame(width: 17, height: 17).accessibilityHidden(true)
+                        Text(provider.title).lineLimit(1)
+                    }.font(.system(size: 10.5, weight: .medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Toggle("\(provider.title)を表示", isOn: setting(provider, \.isVisible))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.mini).frame(width: 30)
+                        .accessibilityLabel("\(provider.title)をメニューバーに表示")
+                    Toggle("\(provider.title)を自動更新", isOn: Binding(get: {
+                        model.configuration(for: provider).canAutomaticallyRefresh
+                    }, set: { enabled in
+                        var configuration = model.configuration(for: provider)
+                        configuration.isEnabled = enabled
+                        model.setConfiguration(configuration, for: provider)
+                    }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.mini).frame(width: 44)
+                        .disabled(!configuration.isVisible)
+                        .accessibilityLabel("\(provider.title)の自動更新")
+                    Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
+                        ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
+                            Text("\(minutes)分").tag(minutes)
+                        }
+                    }.labelsHidden().frame(width: 66).controlSize(.small)
+                        .disabled(!configuration.isVisible)
+                        .accessibilityLabel("\(provider.title)の更新間隔")
+                    Button { model.refresh(provider) } label: {
+                        if busy { ProgressView().controlSize(.mini).frame(width: 14, height: 14) }
+                        else { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
                     }
-                }.labelsHidden().frame(width: 76).controlSize(.small)
-                    .disabled(!configuration.isVisible)
-                    .accessibilityLabel("\(provider.title)の更新間隔")
-                Button { model.refresh(provider) } label: {
-                    if busy { ProgressView().controlSize(.mini).frame(width: 14, height: 14) }
-                    else { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
-                }.buttonStyle(.borderless).disabled(busy).help("\(provider.title)だけ今すぐ更新")
+                    .buttonStyle(.borderless).disabled(busy).help("\(provider.title)だけ今すぐ更新")
+                    .accessibilityLabel("\(provider.title)を今すぐ更新")
+                }
             }
-            if !configuration.isVisible {
-                Text("非表示のため自動更新は停止中")
-                    .font(.system(size: 9.5)).foregroundStyle(.secondary)
-            } else if !configuration.isEnabled {
-                Text("自動更新OFF・右の更新ボタンで手動更新")
-                    .font(.system(size: 9.5)).foregroundStyle(.secondary)
-            }
-        }.font(.system(size: 11))
+            Text("非表示のサービスは自動更新も停止")
+                .font(.system(size: 9.5)).foregroundStyle(.secondary)
+        }.padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
     }
 
     private func windowRow(_ title: String, window: UsageWindow?) -> some View {

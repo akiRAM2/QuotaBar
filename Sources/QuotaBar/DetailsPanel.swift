@@ -15,6 +15,14 @@ enum PanelPlacement {
     }
 }
 
+enum PanelDismissal {
+    static func shouldClose(point: NSPoint, eventTime: TimeInterval, openedAt: TimeInterval,
+                            panelFrame: NSRect, anchorFrame: NSRect, menuTracking: Bool) -> Bool {
+        guard eventTime > openedAt, !menuTracking else { return false }
+        return !panelFrame.contains(point) && !anchorFrame.insetBy(dx: -2, dy: -2).contains(point)
+    }
+}
+
 private final class DetailsPanel: NSPanel {
     var dismiss: (() -> Void)?
     override var canBecomeKey: Bool { true }
@@ -43,11 +51,16 @@ private struct BoundedDetailsView: View {
     private weak var anchorButton: NSStatusBarButton?
     private var outsideClick: Any?
     private var localClick: Any?
+    private var observers: [NSObjectProtocol] = []
+    private var presentationID = UUID()
+    private var openedAt: TimeInterval = 0
+    private var anchorFrame = NSRect.zero
+    private var menuTracking = false
     var isShown: Bool { panel.isVisible }
 
     init(model: UsageModel) {
         self.model = model
-        panel = DetailsPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+        panel = DetailsPanel(contentRect: .zero, styleMask: [.borderless],
                              backing: .buffered, defer: false)
         panel.title = "QuotaBar"
         panel.isOpaque = false
@@ -55,24 +68,45 @@ private struct BoundedDetailsView: View {
         panel.hasShadow = true
         panel.level = .popUpMenu
         panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = true
+        panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
         panel.dismiss = { [weak self] in self?.close() }
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.menuTracking = true }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.menuTracking = false }
+        })
+        observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, ProcessInfo.processInfo.systemUptime > self.openedAt + 0.2, !self.menuTracking else { return }
+                self.close()
+            }
+        })
     }
 
     func show(relativeTo button: NSStatusBarButton) {
         close()
+        presentationID = UUID()
+        let id = presentationID
+        openedAt = ProcessInfo.processInfo.systemUptime
         anchorButton = button
         positionAndSize()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
-        outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            Task { @MainActor in self?.close() }
+        outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            let point = NSEvent.mouseLocation
+            let time = event.timestamp
+            Task { @MainActor in
+                guard let self, self.presentationID == id else { return }
+                self.handleOutsideClick(point: point, time: time)
+            }
         }
         localClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self else { return event }
-            if event.window != self.panel && event.window != self.anchorButton?.window {
-                self.close()
+            if self.presentationID == id {
+                let point = event.window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+                self.handleOutsideClick(point: point, time: event.timestamp)
             }
             return event
         }
@@ -83,16 +117,27 @@ private struct BoundedDetailsView: View {
     }
 
     func close() {
+        presentationID = UUID()
         panel.orderOut(nil)
         if let outsideClick { NSEvent.removeMonitor(outsideClick); self.outsideClick = nil }
         if let localClick { NSEvent.removeMonitor(localClick); self.localClick = nil }
     }
 
+    private func handleOutsideClick(point: NSPoint, time: TimeInterval) {
+        if PanelDismissal.shouldClose(point: point, eventTime: time, openedAt: openedAt,
+                                      panelFrame: panel.frame, anchorFrame: anchorFrame, menuTracking: menuTracking) {
+            close()
+        }
+    }
+
     private func positionAndSize() {
-        guard let button = anchorButton, let window = button.window else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        guard let button = anchorButton else { return }
+        let mouse = NSEvent.mouseLocation
+        let anchor = button.window.map { $0.convertToScreen(button.convert(button.bounds, to: nil)) }
+            ?? NSRect(x: mouse.x, y: mouse.y, width: 1, height: 1)
+        anchorFrame = anchor
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)) })
-                ?? window.screen ?? NSScreen.main else { return }
+                ?? button.window?.screen ?? NSScreen.main else { return }
         let width = min(390, max(1, screen.visibleFrame.width - 16))
         let measurement = NSHostingView(rootView: PopoverView(model: model, width: width)
             .fixedSize(horizontal: false, vertical: true))
