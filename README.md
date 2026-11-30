@@ -1,5 +1,7 @@
 # QuotaBar
 
+> **Windows版はこちら → [akiRAM2/QuotaBar_Windows](https://github.com/akiRAM2/QuotaBar_Windows)**（Windows 11のタスクバーに表示）
+
 Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 
 - 詳細画面の「使用量／残量」で、メニューバーと詳細画面の数値・バーを一緒に切り替えます。選択は再起動後も保持します。
