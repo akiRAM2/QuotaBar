@@ -20,8 +20,8 @@ cat > "$task_app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>QuotaBar</string>
   <key>CFBundleExecutable</key><string>QuotaBar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.5.3</string>
-  <key>CFBundleVersion</key><string>12</string>
+  <key>CFBundleShortVersionString</key><string>1.6.0</string>
+  <key>CFBundleVersion</key><string>13</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

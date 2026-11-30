@@ -61,6 +61,8 @@ struct PopoverView: View {
                 Button("アプリを終了") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.borderless)
             }.font(.system(size: 10)).foregroundStyle(.secondary)
+            Divider()
+            warningSettings
         }
         .padding(20).frame(width: width)
         .background(.regularMaterial)
@@ -138,7 +140,7 @@ struct PopoverView: View {
         let usage = valid?.usedPercent ?? 0
         let remaining = 100 - usage
         let displayed = model.showsRemaining ? remaining : usage
-        let barColor = QuotaLevel.forRemaining(remaining).color
+        let barColor = QuotaLevel.forRemaining(remaining, thresholds: model.warningThresholds).color
         return VStack(spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 11, weight: .medium))
@@ -163,5 +165,35 @@ struct PopoverView: View {
                 }
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
         }
+    }
+
+    private var warningSettings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("警告色の設定").font(.system(size: 11, weight: .semibold))
+            Text("メニューバーと詳細画面に共通で適用")
+                .font(.system(size: 9.5)).foregroundStyle(.secondary)
+            thresholdRow("黄色", color: QuotaLevel.yellow.color,
+                         value: Binding(get: { model.warningThresholds.yellow }, set: { model.setYellowThreshold($0) }),
+                         range: (model.warningThresholds.red + 1)...100)
+            thresholdRow("赤色", color: QuotaLevel.red.color,
+                         value: Binding(get: { model.warningThresholds.red }, set: { model.setRedThreshold($0) }),
+                         range: 0...(model.warningThresholds.yellow - 1))
+        }
+    }
+
+    private func thresholdRow(_ title: String, color: Color, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(title)
+            Spacer()
+            Text("残り")
+            TextField(title, value: value, format: .number.grouping(.never))
+                .labelsHidden().textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing).monospacedDigit().frame(width: 40)
+                .accessibilityLabel("\(title)になる残量の割合")
+            Text("%以下")
+            Stepper(title, value: value, in: range).labelsHidden().fixedSize()
+                .accessibilityLabel("\(title)になる残量の割合を調整")
+        }.font(.system(size: 10)).controlSize(.small)
     }
 }

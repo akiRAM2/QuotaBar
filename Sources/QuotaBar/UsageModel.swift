@@ -13,34 +13,41 @@ import ServiceManagement
     @Published var bridgeError: String?
     @Published private(set) var refreshingProviders: Set<Provider> = []
     @Published private var pollingPreferences: PollingPreferences
+    @Published private(set) var warningThresholds: WarningThresholds
     var refreshing: Bool { !refreshingProviders.isEmpty }
     @Published var bridgeInstalled = false
     @Published var now = Date()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var showsRemaining: Bool {
         didSet {
-            if !isPreview { UserDefaults.standard.set(showsRemaining, forKey: "detailsShowsRemaining") }
+            if !isPreview { defaults.set(showsRemaining, forKey: "detailsShowsRemaining") }
         }
     }
     @Published var antigravityGroup: String {
         didSet {
-            if !isPreview { UserDefaults.standard.set(antigravityGroup, forKey: "antigravityGroup") }
+            if !isPreview { defaults.set(antigravityGroup, forKey: "antigravityGroup") }
         }
     }
     let store = UsageStore()
     private let isPreview: Bool
+    private let defaults: UserDefaults
     private var timer: Timer?
     private var schedule = PollingSchedule()
     private var started = false
 
-    init(preview: Bool = false) {
+    init(preview: Bool = false, defaults: UserDefaults = .standard) {
         isPreview = preview
-        if !preview, let data = UserDefaults.standard.data(forKey: "providerPollingSettings"),
+        self.defaults = defaults
+        if !preview, let data = defaults.data(forKey: "providerPollingSettings"),
            let preferences = try? JSONDecoder().decode(PollingPreferences.self, from: data) {
             pollingPreferences = preferences
         } else { pollingPreferences = PollingPreferences() }
-        showsRemaining = preview ? true : (UserDefaults.standard.object(forKey: "detailsShowsRemaining") as? Bool ?? true)
-        antigravityGroup = preview ? "Gemini Models" : (UserDefaults.standard.string(forKey: "antigravityGroup") ?? "Gemini Models")
+        if !preview, let data = defaults.data(forKey: "warningThresholds"),
+           let thresholds = try? JSONDecoder().decode(WarningThresholds.self, from: data) {
+            warningThresholds = thresholds
+        } else { warningThresholds = WarningThresholds() }
+        showsRemaining = preview ? true : (defaults.object(forKey: "detailsShowsRemaining") as? Bool ?? true)
+        antigravityGroup = preview ? "Gemini Models" : (defaults.string(forKey: "antigravityGroup") ?? "Gemini Models")
         if preview {
             let now = Date()
             codex = UsageSnapshot(provider: .codex,
@@ -147,7 +154,7 @@ import ServiceManagement
         let wasAutomatic = self.configuration(for: provider).canAutomaticallyRefresh
         pollingPreferences.set(configuration, for: provider)
         if !isPreview, let data = try? JSONEncoder().encode(pollingPreferences) {
-            UserDefaults.standard.set(data, forKey: "providerPollingSettings")
+            defaults.set(data, forKey: "providerPollingSettings")
         }
         guard started else { return }
         if !wasAutomatic && self.configuration(for: provider).canAutomaticallyRefresh { refresh(provider) }
@@ -156,6 +163,22 @@ import ServiceManagement
 
     var visibleProviders: [Provider] {
         Provider.allCases.filter { configuration(for: $0).isVisible }
+    }
+
+    func setYellowThreshold(_ percent: Int) {
+        setWarningThresholds(warningThresholds.settingYellow(percent))
+    }
+
+    func setRedThreshold(_ percent: Int) {
+        setWarningThresholds(warningThresholds.settingRed(percent))
+    }
+
+    private func setWarningThresholds(_ thresholds: WarningThresholds) {
+        guard thresholds != warningThresholds else { return }
+        warningThresholds = thresholds
+        if !isPreview, let data = try? JSONEncoder().encode(thresholds) {
+            defaults.set(data, forKey: "warningThresholds")
+        }
     }
 
     func isStale(_ provider: Provider) -> Bool {

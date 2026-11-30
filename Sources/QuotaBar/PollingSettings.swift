@@ -1,7 +1,7 @@
 import Foundation
 
 struct PollingConfiguration: Codable, Equatable {
-    static let allowedMinutes = [1, 5, 10, 30, 60]
+    static let allowedMinutes = [5, 10, 15, 20, 30, 60]
     var isEnabled: Bool = true
     var intervalMinutes: Int = 10
 

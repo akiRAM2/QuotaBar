@@ -4,9 +4,9 @@ import SwiftUI
 enum QuotaLevel: Equatable {
     case green, yellow, red
 
-    static func forRemaining(_ percent: Double) -> QuotaLevel {
-        if percent <= 10 { return .red }
-        if percent <= 25 { return .yellow }
+    static func forRemaining(_ percent: Double, thresholds: WarningThresholds = WarningThresholds()) -> QuotaLevel {
+        if percent <= Double(thresholds.red) { return .red }
+        if percent <= Double(thresholds.yellow) { return .yellow }
         return .green
     }
 
@@ -74,7 +74,7 @@ enum QuotaLevel: Equatable {
                 NSColor.labelColor.withAlphaComponent(0.16).setFill()
                 NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
                 if let remaining, let displayed, displayed > 0 {
-                    QuotaLevel.forRemaining(remaining).nsColor.withAlphaComponent(stale || failed ? 0.5 : 1).setFill()
+                    QuotaLevel.forRemaining(remaining, thresholds: model.warningThresholds).nsColor.withAlphaComponent(stale || failed ? 0.5 : 1).setFill()
                     NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: track.width * displayed / 100, height: track.height), xRadius: 2, yRadius: 2).fill()
                 }
                 let value = displayed.map { "\(Int($0.rounded()))%" } ?? "—"

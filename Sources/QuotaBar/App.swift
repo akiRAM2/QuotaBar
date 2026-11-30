@@ -48,7 +48,8 @@ import Darwin
             }
         }
         statusView?.needsDisplay = true
-        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >25% / 黄 ≤25% / 赤 ≤10%\n自動更新はサービス別に設定。* は古い値・取得エラー。クリックで詳細。"
+        let thresholds = model.warningThresholds
+        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >\(thresholds.yellow)% / 黄 ≤\(thresholds.yellow)% / 赤 ≤\(thresholds.red)%\n自動更新はサービス別に設定。* は古い値・取得エラー。クリックで詳細。"
         statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
         statusItem.button?.setAccessibilityValue(model.statusTitle)
     }
@@ -156,7 +157,7 @@ import Darwin
         let model = UsageModel(preview: true)
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         if CommandLine.arguments.contains("--polling-preview") {
-            model.setConfiguration(PollingConfiguration(intervalMinutes: 1), for: .codex)
+            model.setConfiguration(PollingConfiguration(intervalMinutes: 15), for: .codex)
             model.setConfiguration(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .antigravity)
         }
         let view = PopoverView(model: model)

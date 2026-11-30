@@ -14,16 +14,36 @@ final class PollingSettingsTests: XCTestCase {
     func testEachServiceUsesItsOwnIntervalAndDoesNotOverlap() {
         var schedule = PollingSchedule()
         for provider in Provider.allCases { schedule.didStart(provider, at: now) }
-        let oneMinute = PollingConfiguration(intervalMinutes: 1)
+        let fiveMinutes = PollingConfiguration(intervalMinutes: 5)
         let thirtyMinutes = PollingConfiguration(intervalMinutes: 30)
-        let later = now.addingTimeInterval(60)
-        XCTAssertTrue(schedule.isDue(.codex, configuration: oneMinute, inFlight: [], now: later))
+        let later = now.addingTimeInterval(300)
+        XCTAssertTrue(schedule.isDue(.codex, configuration: fiveMinutes, inFlight: [], now: later))
         XCTAssertFalse(schedule.isDue(.claude, configuration: PollingConfiguration(), inFlight: [], now: later))
         XCTAssertFalse(schedule.isDue(.antigravity, configuration: thirtyMinutes, inFlight: [], now: later))
-        XCTAssertFalse(schedule.isDue(.codex, configuration: oneMinute, inFlight: [.codex], now: later))
+        XCTAssertFalse(schedule.isDue(.codex, configuration: fiveMinutes, inFlight: [.codex], now: later))
         schedule.didStart(.codex, at: later)
-        XCTAssertFalse(schedule.isDue(.codex, configuration: oneMinute, inFlight: [], now: now.addingTimeInterval(119)))
-        XCTAssertTrue(schedule.isDue(.codex, configuration: oneMinute, inFlight: [], now: now.addingTimeInterval(120)))
+        XCTAssertFalse(schedule.isDue(.codex, configuration: fiveMinutes, inFlight: [], now: now.addingTimeInterval(599)))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: fiveMinutes, inFlight: [], now: now.addingTimeInterval(600)))
+    }
+
+    func testFifteenAndTwentyMinuteSchedulesUseTheirFullIntervals() {
+        var schedule = PollingSchedule()
+        schedule.didStart(.codex, at: now)
+        schedule.didStart(.claude, at: now)
+        let fifteen = PollingConfiguration(intervalMinutes: 15)
+        let twenty = PollingConfiguration(intervalMinutes: 20)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: fifteen, inFlight: [], now: now.addingTimeInterval(899)))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: fifteen, inFlight: [], now: now.addingTimeInterval(900)))
+        XCTAssertFalse(schedule.isDue(.claude, configuration: twenty, inFlight: [], now: now.addingTimeInterval(1199)))
+        XCTAssertTrue(schedule.isDue(.claude, configuration: twenty, inFlight: [], now: now.addingTimeInterval(1200)))
+    }
+
+    func testLegacyOneMinuteIntervalMigratesToTenWithoutEnablingHiddenService() throws {
+        let data = Data(#"{"services":{"codex":{"isEnabled":false,"intervalMinutes":1}}}"#.utf8)
+        let preferences = try JSONDecoder().decode(PollingPreferences.self, from: data)
+        let configuration = preferences.configuration(for: .codex)
+        XCTAssertEqual(configuration.intervalMinutes, 10)
+        XCTAssertFalse(configuration.isEnabled)
     }
 
     func testChangingIntervalReschedulesWithoutResettingOtherServices() {
