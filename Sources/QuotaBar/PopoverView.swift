@@ -50,6 +50,10 @@ struct PopoverView: View {
                 Spacer(minLength: 0)
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
             Divider()
+            DisclosureGroup("警告色の設定", isExpanded: $model.warningSettingsExpanded) {
+                warningSettings.padding(.top, 8)
+            }.font(.system(size: 11, weight: .semibold))
+            Divider()
             HStack {
                 Link(destination: URL(string: "https://github.com/akiRAM2/QuotaBar")!) {
                     HStack(spacing: 4) {
@@ -61,15 +65,14 @@ struct PopoverView: View {
                 Button("アプリを終了") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.borderless)
             }.font(.system(size: 10)).foregroundStyle(.secondary)
-            Divider()
-            warningSettings
         }
         .padding(20).frame(width: width)
         .background(.regularMaterial)
     }
 
     private func providerCard(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let enabled = model.configuration(for: provider).isEnabled
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Image(nsImage: ServiceIcons.icon(provider))
                     .resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
@@ -78,25 +81,36 @@ struct PopoverView: View {
                 Spacer()
                 Toggle("表示", isOn: setting(provider, \.isEnabled))
                     .labelsHidden().toggleStyle(.switch).controlSize(.mini).fixedSize()
-                    .help("ONでメニューバー表示と自動更新を開始 OFFで停止")
+                    .help("ONでメニューバー表示と自動更新を開始 OFFで停止して詳細を折りたたみ")
                     .accessibilityLabel("\(provider.title)の表示と自動更新")
-                Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
-                    ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
-                        Text("\(minutes)分").tag(minutes)
+                if enabled {
+                    Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
+                        ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
+                            Text("\(minutes)分").tag(minutes)
+                        }
+                    }.labelsHidden().frame(width: 62).controlSize(.small)
+                        .accessibilityLabel("\(provider.title)の更新間隔")
+                    if let updated = snapshot?.updatedAt {
+                        Text(updated.formatted(date: .omitted, time: .shortened))
+                            .font(.system(size: 9.5)).monospacedDigit()
+                            .foregroundStyle(model.isStale(provider) ? Color.orange : Color.secondary)
+                            .fixedSize()
+                            .help("最終更新 \(updated.formatted(date: .complete, time: .standard))")
+                    } else {
+                        Text("未取得").font(.system(size: 9.5)).foregroundStyle(.secondary)
                     }
-                }.labelsHidden().frame(width: 62).controlSize(.small)
-                    .disabled(!model.configuration(for: provider).isEnabled)
-                    .accessibilityLabel("\(provider.title)の更新間隔")
-                if let updated = snapshot?.updatedAt {
-                    Text(updated.formatted(date: .omitted, time: .shortened))
-                        .font(.system(size: 9.5)).monospacedDigit()
-                        .foregroundStyle(model.isStale(provider) ? Color.orange : Color.secondary)
-                        .fixedSize()
-                        .help("最終更新 \(updated.formatted(date: .complete, time: .standard))")
-                } else {
-                    Text("未取得").font(.system(size: 9.5)).foregroundStyle(.secondary)
                 }
             }
+            if enabled {
+                providerDetails(provider, snapshot: snapshot, error: error)
+            }
+        }.padding(15)
+        .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7)))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.055)))
+    }
+
+    private func providerDetails(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
             if provider == .antigravity, let groups = model.antigravity?.groups, !groups.isEmpty {
                 Picker("モデル枠", selection: $model.antigravityGroup) {
                     ForEach(groups) { group in Text(group.name).tag(group.name) }
@@ -122,9 +136,7 @@ struct PopoverView: View {
                         .font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
             }
-        }.padding(15)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.055)))
+        }
     }
 
     private func setting<Value>(_ provider: Provider, _ keyPath: WritableKeyPath<PollingConfiguration, Value>) -> Binding<Value> {
@@ -169,7 +181,6 @@ struct PopoverView: View {
 
     private var warningSettings: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("警告色の設定").font(.system(size: 11, weight: .semibold))
             Text("メニューバーと詳細画面に共通で適用")
                 .font(.system(size: 9.5)).foregroundStyle(.secondary)
             thresholdRow("黄色", color: QuotaLevel.yellow.color,

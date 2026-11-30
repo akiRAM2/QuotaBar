@@ -14,6 +14,7 @@ import ServiceManagement
     @Published private(set) var refreshingProviders: Set<Provider> = []
     @Published private var pollingPreferences: PollingPreferences
     @Published private(set) var warningThresholds: WarningThresholds
+    @Published var warningSettingsExpanded = false
     var refreshing: Bool { !refreshingProviders.isEmpty }
     @Published var bridgeInstalled = false
     @Published var now = Date()

@@ -156,6 +156,7 @@ import Darwin
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         let model = UsageModel(preview: true)
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        model.warningSettingsExpanded = CommandLine.arguments.contains("--expanded-settings")
         if CommandLine.arguments.contains("--polling-preview") {
             model.setConfiguration(PollingConfiguration(intervalMinutes: 15), for: .codex)
             model.setConfiguration(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .antigravity)
