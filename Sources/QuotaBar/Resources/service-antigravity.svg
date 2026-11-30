@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Antigravity service indicator">
+  <defs>
+    <linearGradient id="arch" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff7045"/><stop offset=".18" stop-color="#e4b743"/><stop offset=".38" stop-color="#4cbe8e"/><stop offset=".64" stop-color="#358cef"/><stop offset="1" stop-color="#2786fb"/></linearGradient>
+    <radialGradient id="violet" cx=".89" cy=".25" r=".6"><stop stop-color="#ce5fce" stop-opacity=".9"/><stop offset="1" stop-color="#765ef5" stop-opacity="0"/></radialGradient>
+    <path id="shape" d="M11 106C25 93 29 73 35 53C41 31 46 12 63 10C80 8 88 27 94 48C101 73 104 92 118 105C123 110 117 114 112 112C97 108 89 93 82 78C76 65 70 59 63 59C55 59 48 66 42 79C35 94 28 106 16 112C9 115 5 111 11 106Z"/>
+  </defs>
+  <use href="#shape" fill="url(#arch)"/>
+  <use href="#shape" fill="url(#violet)"/>
+</svg>

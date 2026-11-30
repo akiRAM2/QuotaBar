@@ -7,6 +7,7 @@ swift build -c release --disable-sandbox --cache-path "$task_root/.build/cache" 
 task_app="$task_root/dist/QuotaBar.app"
 mkdir -p "$task_app/Contents/MacOS" "$task_app/Contents/Resources"
 cp "$task_root/.build/release/QuotaBar" "$task_app/Contents/MacOS/QuotaBar"
+rm -rf "$task_app/Contents/Resources/QuotaBar_QuotaBar.bundle"
 ditto "$task_root/.build/release/QuotaBar_QuotaBar.bundle" "$task_app/Contents/Resources/QuotaBar_QuotaBar.bundle"
 cp "$task_root/scripts/Claude Login.command" "$task_app/Contents/Resources/Claude Login.command"
 chmod +x "$task_app/Contents/Resources/Claude Login.command"
@@ -19,8 +20,8 @@ cat > "$task_app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDisplayName</key><string>QuotaBar</string>
   <key>CFBundleExecutable</key><string>QuotaBar</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.5.2</string>
-  <key>CFBundleVersion</key><string>11</string>
+  <key>CFBundleShortVersionString</key><string>1.5.3</string>
+  <key>CFBundleVersion</key><string>12</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>

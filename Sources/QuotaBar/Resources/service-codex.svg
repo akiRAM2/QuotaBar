@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Codex service indicator">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#f2f5fb"/></linearGradient>
+    <linearGradient id="cloud" x1=".3" y1="0" x2=".65" y2="1"><stop stop-color="#778eff"/><stop offset=".42" stop-color="#3558f5"/><stop offset="1" stop-color="#2238e9"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#tile)" stroke="#e2e6ef"/>
+  <path d="M28 44C30 29 44 21 57 25C62 26 66 29 69 33C83 28 97 35 99 49C111 55 114 71 105 81C109 96 96 108 82 105C72 117 54 114 47 105C32 109 19 98 23 84C11 74 14 53 28 44Z" fill="url(#cloud)" stroke="#627aff" stroke-width="1.2"/>
+  <path d="M39 78H56M84 52L72 65L84 78" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

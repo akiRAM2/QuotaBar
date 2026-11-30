@@ -20,17 +20,17 @@ enum QuotaLevel: Equatable {
     var color: Color { Color(nsColor: nsColor) }
 }
 
-@MainActor enum BrandAssets {
+@MainActor enum ServiceIcons {
     private static var images: [String: NSImage] = [:]
 
-    static func logo(_ provider: Provider, dark: Bool = false) -> NSImage {
-        let name = provider == .codex ? (dark ? "codex-dark" : "codex-light") : provider.rawValue
+    static func icon(_ provider: Provider) -> NSImage {
+        let name = "service-\(provider.rawValue)"
         if let image = images[name] { return image }
         let appResources = Bundle.main.resourceURL?.appendingPathComponent("QuotaBar_QuotaBar.bundle")
         let bundle = appResources.flatMap { Bundle(url: $0) } ?? Bundle.module
-        guard let url = bundle.url(forResource: name, withExtension: "png", subdirectory: "Resources"),
+        guard let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: "Resources"),
               let image = NSImage(contentsOf: url) else {
-            assertionFailure("Missing bundled brand asset: \(name)")
+            assertionFailure("Missing bundled service icon: \(name)")
             return NSImage(size: NSSize(width: 24, height: 24))
         }
         image.isTemplate = false
@@ -55,7 +55,7 @@ enum QuotaLevel: Equatable {
         for (index, provider) in model.visibleProviders.enumerated() {
             let offset = CGFloat(index) * 82
             let snapshot = model.snapshot(for: provider)
-            BrandAssets.logo(provider, dark: dark).draw(in: NSRect(x: offset, y: 3, width: 18, height: 18))
+            ServiceIcons.icon(provider).draw(in: NSRect(x: offset, y: 3, width: 18, height: 18))
             for (row, entry) in [("5h", snapshot?.fiveHour), ("W", snapshot?.weekly)].enumerated() {
                 let y = row == 0 ? CGFloat(13) : CGFloat(2)
                 let window = entry.1.flatMap { $0.isExpired(at: model.now) ? nil : $0 }

@@ -1,6 +1,6 @@
 # QuotaBar
 
-Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにロゴと短い横バーで表示するアプリです。
+Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 
 - 詳細画面の「使用量／残量」で、メニューバーと詳細画面の数値・バーを一緒に切り替えます。選択は再起動後も保持します。
 - 警告色は残量基準です。残り25%より多ければ緑、25%以下で黄、10%以下で赤になります。
@@ -61,7 +61,7 @@ bash scripts/test.sh
 
 ## ブランド素材
 
-ロゴは各サービスの所有者に帰属します。出典は [SOURCES.md](Sources/QuotaBar/Resources/SOURCES.md) を参照してください。QuotaBarは個人制作の独立したユーティリティです。
+表示アイコンは各サービスの色と形を参照して描き直した非公式のSVGです。公式画像ファイル自体は現在のソースに同梱していません。制作方法は [SOURCES.md](Sources/QuotaBar/Resources/SOURCES.md) を参照してください。QuotaBarは個人制作の独立したユーティリティです。
 
 ## 公式資料
 

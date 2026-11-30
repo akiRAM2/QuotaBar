@@ -3,7 +3,6 @@ import SwiftUI
 struct PopoverView: View {
     @ObservedObject var model: UsageModel
     var width: CGFloat = 390
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
@@ -70,7 +69,7 @@ struct PopoverView: View {
     private func providerCard(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(nsImage: BrandAssets.logo(provider, dark: colorScheme == .dark))
+                Image(nsImage: ServiceIcons.icon(provider))
                     .resizable().interpolation(.high).scaledToFit().frame(width: 30, height: 30)
                     .accessibilityHidden(true)
                 Text(provider.title).font(.system(size: 14, weight: .semibold))
