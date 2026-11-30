@@ -53,8 +53,7 @@ import Darwin
             }
         }
         statusView?.needsDisplay = true
-        let thresholds = model.warningThresholds
-        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >\(thresholds.yellow)% / 黄 ≤\(thresholds.yellow)% / 赤 ≤\(thresholds.red)%\n自動更新はサービス別に設定。* は古い値・取得エラー。クリックで詳細。"
+        statusItem.button?.toolTip = model.resetTooltip
         statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
         statusItem.button?.setAccessibilityValue(model.statusTitle)
     }

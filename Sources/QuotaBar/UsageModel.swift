@@ -274,6 +274,25 @@ import ServiceManagement
         }
     }
 
+    /// Hover text follows the same order, visibility and selected quota group as the artwork.
+    var resetTooltip: String {
+        guard !visibleProviders.isEmpty else {
+            return "QuotaBar：全サービスを非表示中。クリックして表示設定を変更できます。"
+        }
+        return visibleProviders.map { provider in
+            let snapshot = snapshot(for: provider)
+            var title = provider.title
+            if provider == .antigravity,
+               let group = antigravity?.groups?.first(where: { $0.name == antigravityGroup })
+                    ?? antigravity?.groups?.first {
+                title += "（\(group.name)）"
+            }
+            return "\(title)\n"
+                + "  5時間リセット  \(UsageFormatting.resetTime(snapshot?.fiveHour, now: now))\n"
+                + "  週間リセット  \(UsageFormatting.resetTime(snapshot?.weekly, now: now))"
+        }.joined(separator: "\n\n")
+    }
+
     var statusTitle: String {
         guard !visibleProviders.isEmpty else { return "QuotaBar：全サービスを非表示中。クリックして表示設定を変更できます。" }
         return visibleProviders.map { provider in

@@ -117,6 +117,18 @@ struct UsageStore {
 }
 
 enum UsageFormatting {
+    static func resetTime(_ window: UsageWindow?, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        guard let window else { return "未取得" }
+        guard let reset = window.resetsAt else { return "リセット時刻は未提供" }
+        guard reset > now else { return "リセット済み・更新待ち" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "M月d日 H:mm"
+        return formatter.string(from: reset)
+    }
+
     static func percentage(_ window: UsageWindow?, remaining: Bool = false, now: Date = Date()) -> String {
         window?.percent(remaining: remaining, at: now).map { "\($0)%" } ?? "—"
     }
