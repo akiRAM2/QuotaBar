@@ -14,10 +14,28 @@ enum QuotaLevel: Equatable {
         switch self {
         case .green: return NSColor(srgbRed: 0.15, green: 0.76, blue: 0.34, alpha: 1)
         case .yellow: return NSColor(srgbRed: 0.98, green: 0.77, blue: 0.06, alpha: 1)
-        case .red: return NSColor(srgbRed: 0.97, green: 0.24, blue: 0.24, alpha: 1)
+        // Match Windows: a darker, orange-leaning red (#D84315).
+        case .red: return NSColor(srgbRed: 216.0 / 255, green: 67.0 / 255, blue: 21.0 / 255, alpha: 1)
         }
     }
     var color: Color { Color(nsColor: nsColor) }
+}
+
+enum QuotaStyle {
+    /// Use the same rounding as the displayed remaining percentage, including fractional quotas.
+    static func isExhausted(_ usedPercent: Double) -> Bool {
+        (100 - usedPercent).rounded() <= 0
+    }
+
+    /// An exhausted quota fills the whole bar in either display mode so it remains visible.
+    static func barFraction(_ usedPercent: Double, showsRemaining: Bool) -> Double {
+        if isExhausted(usedPercent) { return 1 }
+        return min(1, max(0, (showsRemaining ? 100 - usedPercent : usedPercent) / 100))
+    }
+
+    static func levelFor(_ usedPercent: Double, thresholds: WarningThresholds = WarningThresholds()) -> QuotaLevel {
+        isExhausted(usedPercent) ? .red : QuotaLevel.forRemaining(100 - usedPercent, thresholds: thresholds)
+    }
 }
 
 @MainActor enum ServiceIcons {
@@ -59,8 +77,8 @@ enum QuotaLevel: Equatable {
             for (row, entry) in [("5h", snapshot?.fiveHour), ("W", snapshot?.weekly)].enumerated() {
                 let y = row == 0 ? CGFloat(13) : CGFloat(2)
                 let window = entry.1.flatMap { $0.isExpired(at: model.now) ? nil : $0 }
-                let remaining = window.map { 100 - $0.usedPercent }
                 let displayed = window.map { model.showsRemaining ? 100 - $0.usedPercent : $0.usedPercent }
+                let fraction = window.map { QuotaStyle.barFraction($0.usedPercent, showsRemaining: model.showsRemaining) } ?? 0
                 let stale = model.isStale(provider)
                 let failed = model.error(for: provider) != nil
                 let textColor = NSColor.labelColor.withAlphaComponent(stale || failed ? 0.55 : 1)
@@ -73,13 +91,17 @@ enum QuotaLevel: Equatable {
                 let track = NSRect(x: offset + 32, y: y + 2.5, width: 18, height: 4)
                 NSColor.labelColor.withAlphaComponent(0.16).setFill()
                 NSBezierPath(roundedRect: track, xRadius: 2, yRadius: 2).fill()
-                if let remaining, let displayed, displayed > 0 {
-                    QuotaLevel.forRemaining(remaining, thresholds: model.warningThresholds).nsColor.withAlphaComponent(stale || failed ? 0.5 : 1).setFill()
-                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: track.width * displayed / 100, height: track.height), xRadius: 2, yRadius: 2).fill()
+                if let window, fraction > 0 {
+                    QuotaStyle.levelFor(window.usedPercent, thresholds: model.warningThresholds).nsColor.withAlphaComponent(stale || failed ? 0.5 : 1).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: track.width * fraction, height: track.height), xRadius: 2, yRadius: 2).fill()
                 }
                 let value = displayed.map { "\(Int($0.rounded()))%" } ?? "—"
                 let suffix = stale || failed ? "*" : ""
-                ((value + suffix) as NSString).draw(in: NSRect(x: offset + 53, y: y - 1, width: 28, height: 11), withAttributes: attrs)
+                var valueAttributes = attrs
+                if let window, QuotaStyle.isExhausted(window.usedPercent) {
+                    valueAttributes[.foregroundColor] = QuotaLevel.red.nsColor.withAlphaComponent(stale || failed ? 0.55 : 1)
+                }
+                ((value + suffix) as NSString).draw(in: NSRect(x: offset + 53, y: y - 1, width: 28, height: 11), withAttributes: valueAttributes)
             }
         }
     }

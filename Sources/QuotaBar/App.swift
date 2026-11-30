@@ -156,6 +156,7 @@ import Darwin
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         let model = UsageModel(preview: true)
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        if CommandLine.arguments.contains("--exhausted-preview") { model.codex?.fiveHour = UsageWindow(usedPercent: 100, resetsAt: model.codex?.fiveHour?.resetsAt) }
         model.warningSettingsExpanded = CommandLine.arguments.contains("--expanded-settings")
         if CommandLine.arguments.contains("--polling-preview") {
             model.setConfiguration(PollingConfiguration(intervalMinutes: 15), for: .codex)
@@ -186,6 +187,7 @@ import Darwin
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let model = UsageModel(preview: true)
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        if CommandLine.arguments.contains("--exhausted-preview") { model.codex?.fiveHour = UsageWindow(usedPercent: 100, resetsAt: model.codex?.fiveHour?.resetsAt) }
         if CommandLine.arguments.contains("--hide-all") {
             for provider in Provider.allCases { model.setConfiguration(PollingConfiguration(isVisible: false), for: provider) }
         } else if CommandLine.arguments.contains("--polling-preview") {

@@ -143,22 +143,23 @@ struct PopoverView: View {
     private func windowRow(_ title: String, window: UsageWindow?) -> some View {
         let valid = window.flatMap { $0.isExpired(at: model.now) ? nil : $0 }
         let usage = valid?.usedPercent ?? 0
-        let remaining = 100 - usage
-        let displayed = model.showsRemaining ? remaining : usage
-        let barColor = QuotaLevel.forRemaining(remaining, thresholds: model.warningThresholds).color
+        let fraction = QuotaStyle.barFraction(usage, showsRemaining: model.showsRemaining)
+        let exhausted = valid.map { QuotaStyle.isExhausted($0.usedPercent) } ?? false
+        let barColor = QuotaStyle.levelFor(usage, thresholds: model.warningThresholds).color
         return VStack(spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(title).font(.system(size: 11, weight: .medium))
                 Spacer()
                 Text(UsageFormatting.percentage(window, remaining: model.showsRemaining, now: model.now))
                     .font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .foregroundStyle(exhausted ? QuotaLevel.red.color : Color.primary)
                 Text(model.showsRemaining ? "残り" : "使用").font(.system(size: 10)).foregroundStyle(.secondary)
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.primary.opacity(0.07))
                     if valid != nil {
-                        Capsule().fill(barColor).frame(width: geometry.size.width * displayed / 100)
+                        Capsule().fill(barColor).frame(width: geometry.size.width * fraction)
                     }
                 }
             }.frame(height: 5)
