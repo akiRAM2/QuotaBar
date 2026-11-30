@@ -10,7 +10,7 @@ struct PopoverView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("QuotaBar").font(.system(size: 21, weight: .semibold, design: .rounded))
-                    Text("AIの使用枠を、ひと目で。")
+                    Text("AIサービスの使用量と残量を確認")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer()
