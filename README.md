@@ -59,6 +59,10 @@ bash scripts/test.sh
 
 診断は各サービスの使用枠と接続状態を表示します。CLI未インストール・未ログイン・取得失敗の場合はエラーが表示されます。
 
+## ライセンス
+
+ソースコード・スクリプト・テスト・ドキュメントは [MIT License](LICENSE) です。`Sources/QuotaBar/Resources/service-*.svg` の3つのサービスアイコンと各社の商標は対象外です。MITライセンスによってアイコンの利用・再配布が許可されるわけではありません。詳しくは [LICENSE-SCOPE.md](LICENSE-SCOPE.md) を参照してください。
+
 ## ブランド素材
 
 表示アイコンは各サービスの色と形を参照して描き直した非公式のSVGです。公式画像ファイル自体は現在のソースに同梱していません。制作方法は [SOURCES.md](Sources/QuotaBar/Resources/SOURCES.md) を参照してください。QuotaBarは個人制作の独立したユーティリティです。
