@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+dist/
+tools/
+.claude/
+.gemini/
+.env
+.env.*
+*.log
+.DS_Store
+scripts/antigravity-installer.sh

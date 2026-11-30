@@ -1,0 +1,163 @@
+import AppKit
+import SwiftUI
+import Combine
+import Darwin
+
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let model = UsageModel()
+    private var statusItem: NSStatusItem!
+    private var statusView: StatusBarContentView!
+    private lazy var details = DetailsPanelController(model: model)
+    private var subscription: AnyCancellable?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let bundleID = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
+            NSApplication.shared.terminate(nil); return
+        }
+        NSApp.setActivationPolicy(.accessory)
+        statusItem = NSStatusBar.system.statusItem(withLength: StatusBarArtwork.size.width)
+        if let button = statusItem.button {
+            button.target = self; button.action = #selector(togglePopover)
+            statusView = StatusBarContentView(model: model, frame: button.bounds)
+            statusView.autoresizingMask = [.width, .height]
+            button.addSubview(statusView)
+        }
+        subscription = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.updateTitle()
+                self?.details.updateIfShown()
+            }
+        }
+        updateTitle(); model.start()
+        if CommandLine.arguments.contains("--show") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.togglePopover() }
+        }
+    }
+
+    private func updateTitle() {
+        statusView?.needsDisplay = true
+        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >25% / 黄 ≤25% / 赤 ≤10%\n10分ごとに更新。* は古い値・取得エラー。クリックで詳細。"
+        statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
+        statusItem.button?.setAccessibilityValue(model.statusTitle)
+    }
+
+    @objc private func togglePopover() {
+        if details.isShown { details.close(); return }
+        guard let button = statusItem.button else { return }
+        model.now = Date()
+        model.claude = model.store.read(.claude)
+        details.show(relativeTo: button)
+    }
+}
+
+@main struct QuotaBarMain {
+    @MainActor static func main() {
+        signal(SIGPIPE, SIG_IGN)
+        let args = CommandLine.arguments
+        if args.contains("--cleanup-legacy-bridge") {
+            do { if BridgeInstaller().isInstalled { try BridgeInstaller().uninstall() } }
+            catch { fail(error) }
+            return
+        }
+        if args.contains("--claude-statusline") {
+            let forward = args.firstIndex(of: "--forward").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+            ClaudeBridge.run(forward: forward); return
+        }
+        if args.contains("--install-claude-bridge") || args.contains("--uninstall-claude-bridge") {
+            do {
+                if args.contains("--uninstall-claude-bridge") {
+                    try BridgeInstaller().uninstall(); print("Claude Code連携を解除しました。")
+                } else {
+                    try BridgeInstaller().install(); print("Claude Code連携を設定しました。次の応答時に使用枠を受信します。")
+                }
+            } catch { fail(error) }
+            return
+        }
+        if args.contains("--diagnose") {
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601
+            let clients: [(Provider, () throws -> UsageSnapshot)] = [
+                (.codex, { try CodexClient().fetch() }), (.claude, { try ClaudeCLI.fetchUsage() }),
+                (.antigravity, { try AntigravityCLI.fetchUsage() })
+            ]
+            var failed = false
+            for (provider, fetch) in clients {
+                do { print(String(decoding: try encoder.encode(fetch()), as: UTF8.self)) }
+                catch {
+                    failed = true
+                    FileHandle.standardError.write(Data("\(provider.title): \(error.localizedDescription)\n".utf8))
+                }
+            }
+            if failed { exit(1) }
+            return
+        }
+        if let index = args.firstIndex(of: "--render-preview"), index + 1 < args.count {
+            do { try renderPreview(to: URL(fileURLWithPath: args[index + 1])) }
+            catch { fail(error) }
+            return
+        }
+        if let index = args.firstIndex(of: "--render-status-preview"), index + 1 < args.count {
+            do { try renderStatusPreview(to: URL(fileURLWithPath: args[index + 1]), dark: args.contains("--dark")) }
+            catch { fail(error) }
+            return
+        }
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    private static func fail(_ error: Error) -> Never {
+        FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8)); exit(1)
+    }
+
+    @MainActor private static func renderPreview(to url: URL) throws {
+        let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
+        let model = UsageModel(preview: true)
+        model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        let view = PopoverView(model: model)
+            .environment(\.colorScheme, .light)
+        let host = NSHostingView(rootView: view)
+        host.appearance = NSAppearance(named: .aqua)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else {
+            throw UsageError.message("プレビューを描画できませんでした。")
+        }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw UsageError.message("プレビューを保存できませんでした。")
+        }
+        try png.write(to: url)
+        print(url.path)
+    }
+
+    @MainActor private static func renderStatusPreview(to url: URL, dark: Bool) throws {
+        let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
+        app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let size = StatusBarArtwork.size
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 3), pixelsHigh: Int(size.height * 3), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
+            throw UsageError.message("メニューバーのプレビューを描画できませんでした。")
+        }
+        bitmap.size = size
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = context
+        context.cgContext.scaleBy(x: 3, y: 3)
+        let rect = NSRect(origin: .zero, size: size)
+        (dark ? NSColor(srgbRed: 0.13, green: 0.13, blue: 0.14, alpha: 1) : .windowBackgroundColor).setFill()
+        rect.fill()
+        let model = UsageModel(preview: true)
+        model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        StatusBarArtwork.draw(model: model, in: rect, dark: dark)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw UsageError.message("メニューバーのプレビューを保存できませんでした。")
+        }
+        try png.write(to: url)
+        print(url.path)
+    }
+}

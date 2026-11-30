@@ -1,0 +1,45 @@
+import Foundation
+import Darwin
+
+enum CLIProcess {
+    /// Only fixed built-in quota commands are passed here. Output stays in memory.
+    static func run(executable: URL, arguments: [String], timeout: TimeInterval = 35,
+                    environment: [String: String] = [:]) throws -> String {
+        let directory = UsageStore().directory.appendingPathComponent("PollingWorkspace", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let process = Process(), output = Pipe(), done = DispatchSemaphore(value: 0)
+        let lock = NSLock()
+        var captured = Data()
+        process.executableURL = executable; process.arguments = arguments
+        process.currentDirectoryURL = directory
+        process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, value in value }
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output; process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { _ in done.signal() }
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            lock.lock(); defer { lock.unlock() }
+            if captured.count < 4_194_304 { captured.append(chunk.prefix(4_194_304 - captured.count)) }
+        }
+        defer {
+            output.fileHandleForReading.readabilityHandler = nil
+            if process.isRunning { process.terminate() }
+            let deadline = Date().addingTimeInterval(1)
+            while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
+        try process.run()
+        guard done.wait(timeout: .now() + timeout) == .success else {
+            throw UsageError.message("使用量の取得がタイムアウトしました。CLIのログイン状態と接続を確認してください。")
+        }
+        output.fileHandleForReading.readabilityHandler = nil
+        let tail = output.fileHandleForReading.readDataToEndOfFile()
+        lock.lock(); captured.append(tail.prefix(max(0, 4_194_304 - captured.count)))
+        let text = String(decoding: captured, as: UTF8.self); lock.unlock()
+        guard process.terminationStatus == 0 else {
+            throw UsageError.message("公式CLIから使用量を取得できませんでした。ログイン状態を確認してください。")
+        }
+        return text
+    }
+}
