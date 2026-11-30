@@ -18,7 +18,8 @@ struct PopoverView: View {
                     if model.refreshing { ProgressView().controlSize(.small).frame(width: 16, height: 16) }
                     else { Image(systemName: "arrow.clockwise").frame(width: 16, height: 16) }
                 }
-                .buttonStyle(.borderless).disabled(model.refreshing).help("使用量を更新")
+                .buttonStyle(.borderless).disabled(model.refreshing || model.visibleProviders.isEmpty)
+                .help("表示中のサービスを今すぐ更新")
                 Menu {
                     Toggle("ログイン時に起動", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     Divider()
@@ -46,7 +47,7 @@ struct PopoverView: View {
             }
             HStack(spacing: 5) {
                 Circle().fill(model.refreshing ? Color.orange : Color.secondary.opacity(0.5)).frame(width: 5, height: 5)
-                Text("10分ごとに最新の使用量を取得")
+                Text("自動更新はサービスごとに設定")
                 Spacer(minLength: 0)
                 Text(model.showsRemaining ? "残量を表示" : "使用量を表示").foregroundStyle(.secondary)
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
@@ -64,7 +65,7 @@ struct PopoverView: View {
                 Text(provider.title).font(.system(size: 14, weight: .semibold))
                 Spacer()
                 if let updated = snapshot?.updatedAt {
-                    let stale = model.now.timeIntervalSince(updated) > RefreshPolicy.staleAfter
+                    let stale = model.isStale(provider)
                     Text(stale ? "最終受信 \(updated.formatted(date: .omitted, time: .shortened))" : "\(updated.formatted(date: .omitted, time: .shortened)) 更新")
                         .font(.system(size: 10)).foregroundStyle(stale ? Color.orange : Color.secondary)
                         .help(updated.formatted(date: .complete, time: .standard))
@@ -72,6 +73,7 @@ struct PopoverView: View {
                     Text("未取得").font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }
+            pollingControls(provider)
             if provider == .antigravity, let groups = model.antigravity?.groups, !groups.isEmpty {
                 Picker("モデル枠", selection: $model.antigravityGroup) {
                     ForEach(groups) { group in Text(group.name).tag(group.name) }
@@ -92,7 +94,7 @@ struct PopoverView: View {
                 } else if snapshot == nil {
                     Text("公式CLIから使用量を取得しています。対応する定額プランとCLIが必要です。")
                         .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else if let updated = snapshot?.updatedAt, model.now.timeIntervalSince(updated) > RefreshPolicy.staleAfter {
+                } else if model.isStale(provider) {
                     Text("前回取得時の値です。更新ボタンから再取得できます。")
                         .font(.system(size: 10)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
@@ -100,6 +102,53 @@ struct PopoverView: View {
         }.padding(15)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(nsColor: .controlBackgroundColor).opacity(0.7)))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.055)))
+    }
+
+    private func setting<Value>(_ provider: Provider, _ keyPath: WritableKeyPath<PollingConfiguration, Value>) -> Binding<Value> {
+        Binding(get: { model.configuration(for: provider)[keyPath: keyPath] }, set: { value in
+            var configuration = model.configuration(for: provider)
+            configuration[keyPath: keyPath] = value
+            model.setConfiguration(configuration, for: provider)
+        })
+    }
+
+    private func pollingControls(_ provider: Provider) -> some View {
+        let configuration = model.configuration(for: provider)
+        let busy = model.refreshingProviders.contains(provider)
+        return VStack(alignment: .leading, spacing: 8) {
+            Toggle("メニューバーに表示", isOn: setting(provider, \.isVisible))
+                .toggleStyle(.switch).controlSize(.mini)
+            HStack(spacing: 8) {
+                Toggle("自動更新", isOn: Binding(get: {
+                    model.configuration(for: provider).canAutomaticallyRefresh
+                }, set: { enabled in
+                    var configuration = model.configuration(for: provider)
+                    configuration.isEnabled = enabled
+                    model.setConfiguration(configuration, for: provider)
+                }))
+                    .toggleStyle(.switch).controlSize(.mini).fixedSize()
+                    .disabled(!configuration.isVisible)
+                Spacer(minLength: 0)
+                Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
+                    ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
+                        Text("\(minutes)分").tag(minutes)
+                    }
+                }.labelsHidden().frame(width: 76).controlSize(.small)
+                    .disabled(!configuration.isVisible)
+                    .accessibilityLabel("\(provider.title)の更新間隔")
+                Button { model.refresh(provider) } label: {
+                    if busy { ProgressView().controlSize(.mini).frame(width: 14, height: 14) }
+                    else { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
+                }.buttonStyle(.borderless).disabled(busy).help("\(provider.title)だけ今すぐ更新")
+            }
+            if !configuration.isVisible {
+                Text("非表示のため自動更新は停止中")
+                    .font(.system(size: 9.5)).foregroundStyle(.secondary)
+            } else if !configuration.isEnabled {
+                Text("自動更新OFF・右の更新ボタンで手動更新")
+                    .font(.system(size: 9.5)).foregroundStyle(.secondary)
+            }
+        }.font(.system(size: 11))
     }
 
     private func windowRow(_ title: String, window: UsageWindow?) -> some View {

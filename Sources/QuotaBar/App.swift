@@ -17,7 +17,7 @@ import Darwin
             NSApplication.shared.terminate(nil); return
         }
         NSApp.setActivationPolicy(.accessory)
-        statusItem = NSStatusBar.system.statusItem(withLength: StatusBarArtwork.size.width)
+        statusItem = NSStatusBar.system.statusItem(withLength: StatusBarArtwork.size(for: model).width)
         if let button = statusItem.button {
             button.target = self; button.action = #selector(togglePopover)
             statusView = StatusBarContentView(model: model, frame: button.bounds)
@@ -37,8 +37,9 @@ import Darwin
     }
 
     private func updateTitle() {
+        statusItem.length = StatusBarArtwork.size(for: model).width
         statusView?.needsDisplay = true
-        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >25% / 黄 ≤25% / 赤 ≤10%\n10分ごとに更新。* は古い値・取得エラー。クリックで詳細。"
+        statusItem.button?.toolTip = model.statusTitle + "\n残量：緑 >25% / 黄 ≤25% / 赤 ≤10%\n自動更新はサービス別に設定。* は古い値・取得エラー。クリックで詳細。"
         statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
         statusItem.button?.setAccessibilityValue(model.statusTitle)
     }
@@ -116,6 +117,11 @@ import Darwin
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         let model = UsageModel(preview: true)
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        if CommandLine.arguments.contains("--polling-preview") {
+            model.setConfiguration(PollingConfiguration(intervalMinutes: 1), for: .codex)
+            model.setConfiguration(PollingConfiguration(isEnabled: false), for: .claude)
+            model.setConfiguration(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .antigravity)
+        }
         let view = PopoverView(model: model)
             .environment(\.colorScheme, .light)
         let host = NSHostingView(rootView: view)
@@ -139,7 +145,14 @@ import Darwin
     @MainActor private static func renderStatusPreview(to url: URL, dark: Bool) throws {
         let app = NSApplication.shared; app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let size = StatusBarArtwork.size
+        let model = UsageModel(preview: true)
+        model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
+        if CommandLine.arguments.contains("--hide-all") {
+            for provider in Provider.allCases { model.setConfiguration(PollingConfiguration(isVisible: false), for: provider) }
+        } else if CommandLine.arguments.contains("--polling-preview") {
+            model.setConfiguration(PollingConfiguration(isVisible: false), for: .antigravity)
+        }
+        let size = StatusBarArtwork.size(for: model)
         guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 3), pixelsHigh: Int(size.height * 3), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
               let context = NSGraphicsContext(bitmapImageRep: bitmap) else {
             throw UsageError.message("メニューバーのプレビューを描画できませんでした。")
@@ -150,8 +163,6 @@ import Darwin
         let rect = NSRect(origin: .zero, size: size)
         (dark ? NSColor(srgbRed: 0.13, green: 0.13, blue: 0.14, alpha: 1) : .windowBackgroundColor).setFill()
         rect.fill()
-        let model = UsageModel(preview: true)
-        model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         StatusBarArtwork.draw(model: model, in: rect, dark: dark)
         NSGraphicsContext.restoreGraphicsState()
         guard let png = bitmap.representation(using: .png, properties: [:]) else {

@@ -20,12 +20,6 @@ enum QuotaLevel: Equatable {
     var color: Color { Color(nsColor: nsColor) }
 }
 
-enum RefreshPolicy {
-    static let interval: TimeInterval = 10 * 60
-    // Allow one complete refresh plus a small response grace period.
-    static let staleAfter: TimeInterval = interval + 60
-}
-
 @MainActor enum BrandAssets {
     private static var images: [String: NSImage] = [:]
 
@@ -47,10 +41,18 @@ enum RefreshPolicy {
 
 /// Native status-bar artwork. The shared display preference controls both bars and numbers.
 @MainActor enum StatusBarArtwork {
-    static let size = NSSize(width: 246, height: 24)
+    static func size(for model: UsageModel) -> NSSize {
+        NSSize(width: model.visibleProviders.isEmpty ? 26 : model.visibleProviders.count * 82, height: 24)
+    }
 
     static func draw(model: UsageModel, in rect: NSRect, dark: Bool) {
-        for (index, provider) in Provider.allCases.enumerated() {
+        if model.visibleProviders.isEmpty {
+            ("QB" as NSString).draw(in: NSRect(x: 3, y: 5, width: 23, height: 15), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.labelColor
+            ])
+            return
+        }
+        for (index, provider) in model.visibleProviders.enumerated() {
             let offset = CGFloat(index) * 82
             let snapshot = model.snapshot(for: provider)
             BrandAssets.logo(provider, dark: dark).draw(in: NSRect(x: offset, y: 3, width: 18, height: 18))
@@ -59,7 +61,7 @@ enum RefreshPolicy {
                 let window = entry.1.flatMap { $0.isExpired(at: model.now) ? nil : $0 }
                 let remaining = window.map { 100 - $0.usedPercent }
                 let displayed = window.map { model.showsRemaining ? 100 - $0.usedPercent : $0.usedPercent }
-                let stale = snapshot.map { model.now.timeIntervalSince($0.updatedAt) > RefreshPolicy.staleAfter } ?? false
+                let stale = model.isStale(provider)
                 let failed = model.error(for: provider) != nil
                 let textColor = NSColor.labelColor.withAlphaComponent(stale || failed ? 0.55 : 1)
                 let style = NSMutableParagraphStyle(); style.alignment = .left
@@ -97,7 +99,7 @@ enum RefreshPolicy {
     override func viewDidChangeEffectiveAppearance() { needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: (bounds.height - StatusBarArtwork.size.height) / 2)
+        NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: (bounds.height - StatusBarArtwork.size(for: model).height) / 2)
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         StatusBarArtwork.draw(model: model, in: bounds, dark: dark)
         NSGraphicsContext.restoreGraphicsState()

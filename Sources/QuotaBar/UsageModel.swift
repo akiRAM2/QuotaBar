@@ -11,7 +11,9 @@ import ServiceManagement
     @Published var antigravityError: String?
     @Published var claudeAuthentication: ClaudeAuthentication = .unavailable
     @Published var bridgeError: String?
-    @Published var refreshing = false
+    @Published private(set) var refreshingProviders: Set<Provider> = []
+    @Published private var pollingPreferences: PollingPreferences
+    var refreshing: Bool { !refreshingProviders.isEmpty }
     @Published var bridgeInstalled = false
     @Published var now = Date()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -28,9 +30,15 @@ import ServiceManagement
     let store = UsageStore()
     private let isPreview: Bool
     private var timer: Timer?
+    private var schedule = PollingSchedule()
+    private var started = false
 
     init(preview: Bool = false) {
         isPreview = preview
+        if !preview, let data = UserDefaults.standard.data(forKey: "providerPollingSettings"),
+           let preferences = try? JSONDecoder().decode(PollingPreferences.self, from: data) {
+            pollingPreferences = preferences
+        } else { pollingPreferences = PollingPreferences() }
         showsRemaining = preview ? true : (UserDefaults.standard.object(forKey: "detailsShowsRemaining") as? Bool ?? true)
         antigravityGroup = preview ? "Gemini Models" : (UserDefaults.standard.string(forKey: "antigravityGroup") ?? "Gemini Models")
         if preview {
@@ -57,56 +65,102 @@ import ServiceManagement
     }
 
     func start() {
-        refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: RefreshPolicy.interval, repeats: true) { [weak self] _ in
+        guard !started else { return }
+        started = true
+        refreshDueProviders()
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
                 self.now = Date()
-                self.refresh()
+                self.refreshDueProviders()
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in
+                guard let self else { return }
+                for provider in Provider.allCases where self.configuration(for: provider).canAutomaticallyRefresh {
+                    self.refresh(provider)
+                }
+            }
         }
     }
 
     func refresh() {
-        guard !refreshing else { return }
-        refreshing = true; now = Date()
-        claude = store.read(.claude)
-        bridgeInstalled = BridgeInstaller().isInstalled
+        for provider in visibleProviders { refresh(provider) }
+    }
+
+    func refresh(_ provider: Provider) {
+        guard !refreshingProviders.contains(provider), !isPreview else { return }
+        refreshingProviders.insert(provider)
+        now = Date(); schedule.didStart(provider, at: now)
         Task {
-            async let codexResult = Task.detached(priority: .utility) {
-                Result { try CodexClient().fetch() }
+            let (result, authentication) = await Task.detached(priority: .utility) {
+                () -> (Result<UsageSnapshot, Error>, ClaudeAuthentication?) in
+                switch provider {
+                case .codex: return (Result { try CodexClient().fetch() }, nil)
+                case .claude:
+                    let auth = ClaudeCLI.authentication()
+                    return (Result { try ClaudeCLI.fetchUsage() }, auth)
+                case .antigravity: return (Result { try AntigravityCLI.fetchUsage() }, nil)
+                }
             }.value
-            async let claudeResult = Task.detached(priority: .utility) {
-                (ClaudeCLI.authentication(), Result { try ClaudeCLI.fetchUsage() })
-            }.value
-            async let antigravityResult = Task.detached(priority: .utility) {
-                Result { try AntigravityCLI.fetchUsage() }
-            }.value
-            let (result, (authentication, claudeUsage), antigravityUsage) = await (codexResult, claudeResult, antigravityResult)
-            claudeAuthentication = authentication
-            if authentication == .loggedOut { claude = nil }
+            if let authentication {
+                claudeAuthentication = authentication
+                if authentication == .loggedOut { claude = nil }
+            }
             switch result {
             case .success(let snapshot):
-                codex = snapshot; codexError = nil; try? store.write(snapshot)
-            case .failure(let error): codexError = error.localizedDescription
-            }
-            switch claudeUsage {
-            case .success(let snapshot): claude = snapshot; claudeError = nil; try? store.write(snapshot)
-            case .failure(let error): claudeError = error.localizedDescription
-            }
-            switch antigravityUsage {
-            case .success(let snapshot):
-                antigravity = snapshot; antigravityError = nil; try? store.write(snapshot)
-                if !(snapshot.groups ?? []).contains(where: { $0.name == antigravityGroup }) {
-                    antigravityGroup = snapshot.groups?.first?.name ?? antigravityGroup
+                switch provider {
+                case .codex: codex = snapshot; codexError = nil
+                case .claude: claude = snapshot; claudeError = nil
+                case .antigravity:
+                    antigravity = snapshot; antigravityError = nil
+                    if !(snapshot.groups ?? []).contains(where: { $0.name == antigravityGroup }) {
+                        antigravityGroup = snapshot.groups?.first?.name ?? antigravityGroup
+                    }
                 }
-            case .failure(let error): antigravityError = error.localizedDescription
+                try? store.write(snapshot)
+            case .failure(let error):
+                switch provider {
+                case .codex: codexError = error.localizedDescription
+                case .claude: claudeError = error.localizedDescription
+                case .antigravity: antigravityError = error.localizedDescription
+                }
             }
-            refreshing = false; now = Date()
+            refreshingProviders.remove(provider); now = Date()
         }
+    }
+
+    private func refreshDueProviders() {
+        let date = Date()
+        for provider in Provider.allCases where schedule.isDue(provider, configuration: configuration(for: provider),
+                                                               inFlight: refreshingProviders, now: date) {
+            refresh(provider)
+        }
+    }
+
+    func configuration(for provider: Provider) -> PollingConfiguration {
+        pollingPreferences.configuration(for: provider)
+    }
+
+    func setConfiguration(_ configuration: PollingConfiguration, for provider: Provider) {
+        let wasAutomatic = self.configuration(for: provider).canAutomaticallyRefresh
+        pollingPreferences.set(configuration, for: provider)
+        if !isPreview, let data = try? JSONEncoder().encode(pollingPreferences) {
+            UserDefaults.standard.set(data, forKey: "providerPollingSettings")
+        }
+        guard started else { return }
+        if !wasAutomatic && self.configuration(for: provider).canAutomaticallyRefresh { refresh(provider) }
+        else { refreshDueProviders() }
+    }
+
+    var visibleProviders: [Provider] {
+        Provider.allCases.filter { configuration(for: $0).isVisible }
+    }
+
+    func isStale(_ provider: Provider) -> Bool {
+        guard let snapshot = snapshot(for: provider) else { return false }
+        return now.timeIntervalSince(snapshot.updatedAt) > configuration(for: provider).interval + 60
     }
 
     func setBridge(_ installed: Bool) {
@@ -147,13 +201,16 @@ import ServiceManagement
     }
 
     var statusTitle: String {
-        Provider.allCases.map { provider in
+        guard !visibleProviders.isEmpty else { return "QuotaBar：全サービスを非表示中。クリックして表示設定を変更できます。" }
+        return visibleProviders.map { provider in
             let snapshot = snapshot(for: provider)
-            let stale = snapshot.map { now.timeIntervalSince($0.updatedAt) > RefreshPolicy.staleAfter } ?? false
+            let stale = isStale(provider)
             let failed = error(for: provider) != nil
             let marker = stale || failed ? "*" : ""
             let mode = showsRemaining ? "残り" : "使用"
-            return "\(provider.title)\(marker) \(mode) 5h \(UsageFormatting.percentage(snapshot?.fiveHour, remaining: showsRemaining, now: now)) / 週間 \(UsageFormatting.percentage(snapshot?.weekly, remaining: showsRemaining, now: now))"
+            let configuration = configuration(for: provider)
+            let polling = configuration.canAutomaticallyRefresh ? "\(configuration.intervalMinutes)分ごと" : "自動更新OFF"
+            return "\(provider.title)\(marker) \(mode) 5h \(UsageFormatting.percentage(snapshot?.fiveHour, remaining: showsRemaining, now: now)) / 週間 \(UsageFormatting.percentage(snapshot?.weekly, remaining: showsRemaining, now: now))（\(polling)）"
         }.joined(separator: "\n")
     }
 }
