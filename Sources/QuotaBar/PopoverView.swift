@@ -49,7 +49,6 @@ struct PopoverView: View {
                 Circle().fill(model.refreshing ? Color.orange : Color.secondary.opacity(0.5)).frame(width: 5, height: 5)
                 Text("表示中のサービスだけ自動更新")
                 Spacer(minLength: 0)
-                Text(model.showsRemaining ? "残量を表示" : "使用量を表示").foregroundStyle(.secondary)
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
             Divider()
             HStack {
