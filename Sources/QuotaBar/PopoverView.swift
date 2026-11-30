@@ -22,8 +22,6 @@ struct PopoverView: View {
                 Menu {
                     Toggle("ログイン時に起動", isOn: Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
                     Divider()
-                    Button("使用量データの保存先を開く") { NSWorkspace.shared.open(model.store.directory) }
-                    Divider()
                     Button("アプリを終了") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q")
                 } label: { Label("オプション", systemImage: "ellipsis.circle").font(.system(size: 11)) }
                 .menuStyle(.borderlessButton).fixedSize().help("オプション")
@@ -44,11 +42,6 @@ struct PopoverView: View {
             if let error = model.bridgeError {
                 Text(error).font(.system(size: 11)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 5) {
-                Circle().fill(model.refreshing ? Color.orange : Color.secondary.opacity(0.5)).frame(width: 5, height: 5)
-                Text("表示中のサービスだけ自動更新")
-                Spacer(minLength: 0)
-            }.font(.system(size: 9.5)).foregroundStyle(.secondary)
             Divider()
             DisclosureGroup("警告色の設定", isExpanded: $model.warningSettingsExpanded) {
                 warningSettings.padding(.top, 8)
