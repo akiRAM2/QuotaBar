@@ -157,7 +157,6 @@ import Darwin
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         if CommandLine.arguments.contains("--polling-preview") {
             model.setConfiguration(PollingConfiguration(intervalMinutes: 1), for: .codex)
-            model.setConfiguration(PollingConfiguration(isEnabled: false), for: .claude)
             model.setConfiguration(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .antigravity)
         }
         let view = PopoverView(model: model)

@@ -30,8 +30,6 @@ struct PopoverView: View {
                 .menuStyle(.borderlessButton).fixedSize().help("オプション")
             }
 
-            serviceControls
-
             Picker("表示", selection: $model.showsRemaining) {
                 Text("使用量").tag(false)
                 Text("残量").tag(true)
@@ -49,7 +47,7 @@ struct PopoverView: View {
             }
             HStack(spacing: 5) {
                 Circle().fill(model.refreshing ? Color.orange : Color.secondary.opacity(0.5)).frame(width: 5, height: 5)
-                Text("自動更新はサービスごとに設定")
+                Text("表示中のサービスだけ自動更新")
                 Spacer(minLength: 0)
                 Text(model.showsRemaining ? "残量を表示" : "使用量を表示").foregroundStyle(.secondary)
             }.font(.system(size: 9.5)).foregroundStyle(.secondary)
@@ -78,13 +76,25 @@ struct PopoverView: View {
                     .accessibilityHidden(true)
                 Text(provider.title).font(.system(size: 14, weight: .semibold))
                 Spacer()
+                Toggle("表示", isOn: setting(provider, \.isEnabled))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).fixedSize()
+                    .help("ONでメニューバー表示と自動更新を開始 OFFで停止")
+                    .accessibilityLabel("\(provider.title)の表示と自動更新")
+                Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
+                    ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
+                        Text("\(minutes)分").tag(minutes)
+                    }
+                }.labelsHidden().frame(width: 62).controlSize(.small)
+                    .disabled(!model.configuration(for: provider).isEnabled)
+                    .accessibilityLabel("\(provider.title)の更新間隔")
                 if let updated = snapshot?.updatedAt {
-                    let stale = model.isStale(provider)
-                    Text(stale ? "最終受信 \(updated.formatted(date: .omitted, time: .shortened))" : "\(updated.formatted(date: .omitted, time: .shortened)) 更新")
-                        .font(.system(size: 10)).foregroundStyle(stale ? Color.orange : Color.secondary)
-                        .help(updated.formatted(date: .complete, time: .standard))
+                    Text(updated.formatted(date: .omitted, time: .shortened))
+                        .font(.system(size: 9.5)).monospacedDigit()
+                        .foregroundStyle(model.isStale(provider) ? Color.orange : Color.secondary)
+                        .fixedSize()
+                        .help("最終更新 \(updated.formatted(date: .complete, time: .standard))")
                 } else {
-                    Text("未取得").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("未取得").font(.system(size: 9.5)).foregroundStyle(.secondary)
                 }
             }
             if provider == .antigravity, let groups = model.antigravity?.groups, !groups.isEmpty {
@@ -123,59 +133,6 @@ struct PopoverView: View {
             configuration[keyPath: keyPath] = value
             model.setConfiguration(configuration, for: provider)
         })
-    }
-
-    private var serviceControls: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 8) {
-                Text("サービス").frame(maxWidth: .infinity, alignment: .leading)
-                Text("表示").frame(width: 30)
-                Text("自動更新").frame(width: 44)
-                Text("間隔").frame(width: 66)
-                Color.clear.frame(width: 14, height: 1)
-            }.font(.system(size: 9.5)).foregroundStyle(.secondary)
-            ForEach(Provider.allCases, id: \.self) { provider in
-                let configuration = model.configuration(for: provider)
-                let busy = model.refreshingProviders.contains(provider)
-                HStack(spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(nsImage: BrandAssets.logo(provider, dark: colorScheme == .dark))
-                            .resizable().scaledToFit().frame(width: 17, height: 17).accessibilityHidden(true)
-                        Text(provider.title).lineLimit(1)
-                    }.font(.system(size: 10.5, weight: .medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Toggle("\(provider.title)を表示", isOn: setting(provider, \.isVisible))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.mini).frame(width: 30)
-                        .accessibilityLabel("\(provider.title)をメニューバーに表示")
-                    Toggle("\(provider.title)を自動更新", isOn: Binding(get: {
-                        model.configuration(for: provider).canAutomaticallyRefresh
-                    }, set: { enabled in
-                        var configuration = model.configuration(for: provider)
-                        configuration.isEnabled = enabled
-                        model.setConfiguration(configuration, for: provider)
-                    }))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.mini).frame(width: 44)
-                        .disabled(!configuration.isVisible)
-                        .accessibilityLabel("\(provider.title)の自動更新")
-                    Picker("更新間隔", selection: setting(provider, \.intervalMinutes)) {
-                        ForEach(PollingConfiguration.allowedMinutes, id: \.self) { minutes in
-                            Text("\(minutes)分").tag(minutes)
-                        }
-                    }.labelsHidden().frame(width: 66).controlSize(.small)
-                        .disabled(!configuration.isVisible)
-                        .accessibilityLabel("\(provider.title)の更新間隔")
-                    Button { model.refresh(provider) } label: {
-                        if busy { ProgressView().controlSize(.mini).frame(width: 14, height: 14) }
-                        else { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
-                    }
-                    .buttonStyle(.borderless).disabled(busy).help("\(provider.title)だけ今すぐ更新")
-                    .accessibilityLabel("\(provider.title)を今すぐ更新")
-                }
-            }
-            Text("非表示のサービスは自動更新も停止")
-                .font(.system(size: 9.5)).foregroundStyle(.secondary)
-        }.padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor).opacity(0.6)))
     }
 
     private func windowRow(_ title: String, window: UsageWindow?) -> some View {

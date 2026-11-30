@@ -43,20 +43,30 @@ final class PollingSettingsTests: XCTestCase {
         XCTAssertTrue(schedule.isDue(.claude, configuration: PollingConfiguration(), inFlight: [], now: now.addingTimeInterval(600)))
     }
 
-    func testVisibilityDoesNotEraseSavedAutoUpdateChoiceAndSettingsRoundTrip() throws {
+    func testCombinedSwitchAndIntervalPersistTogether() throws {
         var preferences = PollingPreferences()
         preferences.set(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .codex)
         preferences.set(PollingConfiguration(isEnabled: false, intervalMinutes: 5), for: .claude)
         let restored = try JSONDecoder().decode(PollingPreferences.self, from: JSONEncoder().encode(preferences))
         var codex = restored.configuration(for: .codex)
         XCTAssertFalse(codex.canAutomaticallyRefresh)
-        XCTAssertTrue(codex.isEnabled)
+        XCTAssertFalse(codex.isEnabled)
         XCTAssertEqual(codex.intervalMinutes, 30)
         codex.isVisible = true
         XCTAssertTrue(codex.canAutomaticallyRefresh)
         XCTAssertFalse(restored.configuration(for: .claude).isEnabled)
         XCTAssertEqual(restored.configuration(for: .claude).intervalMinutes, 5)
         XCTAssertEqual(restored.configuration(for: .antigravity), PollingConfiguration())
+    }
+
+    func testLegacySettingsMigrateToOneSwitchUsingVisibility() throws {
+        let data = Data(#"{"services":{"codex":{"isVisible":true,"isEnabled":false,"intervalMinutes":5},"claude":{"isVisible":false,"isEnabled":true,"intervalMinutes":30}}}"#.utf8)
+        let preferences = try JSONDecoder().decode(PollingPreferences.self, from: data)
+        XCTAssertTrue(preferences.configuration(for: .codex).canAutomaticallyRefresh)
+        XCTAssertTrue(preferences.configuration(for: .codex).isVisible)
+        XCTAssertEqual(preferences.configuration(for: .codex).intervalMinutes, 5)
+        XCTAssertFalse(preferences.configuration(for: .claude).isVisible)
+        XCTAssertFalse(preferences.configuration(for: .claude).canAutomaticallyRefresh)
     }
 
     func testInvalidStoredIntervalFallsBackWithoutEnablingHiddenService() throws {
