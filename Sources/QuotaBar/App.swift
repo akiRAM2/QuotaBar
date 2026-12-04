@@ -3,12 +3,15 @@ import SwiftUI
 import Combine
 import Darwin
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSViewToolTipOwner {
     private let model: UsageModel
     private var statusItem: NSStatusItem!
     private var statusView: StatusBarContentView!
     private lazy var details = DetailsPanelController(model: model)
     private var subscription: AnyCancellable?
+    private weak var tooltipButton: NSStatusBarButton?
+    private var tooltipBounds = NSRect.zero
+    private var tooltipTag: NSView.ToolTipTag?
 
     init(model: UsageModel) {
         self.model = model
@@ -51,11 +54,23 @@ import Darwin
                 statusView.frame = button.bounds
                 button.addSubview(statusView)
             }
+            if tooltipButton !== button || tooltipBounds != button.bounds {
+                if let tooltipTag { tooltipButton?.removeToolTip(tooltipTag) }
+                tooltipButton = button
+                tooltipBounds = button.bounds
+                tooltipTag = button.addToolTip(button.bounds, owner: self, userData: nil)
+            }
         }
         statusView?.needsDisplay = true
-        statusItem.button?.toolTip = model.resetTooltip
         statusItem.button?.setAccessibilityLabel("QuotaBar 使用枠")
         statusItem.button?.setAccessibilityValue(model.statusTitle)
+    }
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag,
+              point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        // AppKit requests the text immediately before showing its native tooltip.
+        // Use the current clock without publishing a model change inside that callback.
+        model.resetTooltip(at: Date())
     }
 
     @objc private func togglePopover() {

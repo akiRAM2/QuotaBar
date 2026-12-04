@@ -3,7 +3,7 @@
 Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 Windows版はこちら☞ [akiRAM2/QuotaBar_Windows](https://github.com/akiRAM2/QuotaBar_Windows)
 
-## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.1-macos-universal.zip)
+## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.2-macos-universal.zip)
 
 ZIPを展開して `QuotaBar.app` を `Applications` または `~/Applications` に移動し、起動するだけ。Apple Silicon・Intel共通です。変更点は [最新のリリースページ](https://github.com/akiRAM2/QuotaBar/releases/latest) へ。
 
@@ -25,13 +25,17 @@ ZIPを展開して `QuotaBar.app` を `Applications` または `~/Applications` 
 
 メニューバーのライト／ダークに合わせて文字色が変わります。
 
-### マウスを乗せるとリセット日時を表示
+### マウスを乗せるとリセットまでの残り時間を表示
 
-<img src="docs/screenshots/menubar-tooltip.png" alt="ホバー時に表示するリセット日時のプレビュー" width="385">
+<img src="docs/screenshots/menubar-tooltip.png" alt="ホバー時に表示するリセットまでの残り時間のプレビュー" width="385">
 
-表示中のサービスごとに、5時間・週間の使用枠がいつリセットされるかだけを表示します。並び順はメニューバーの表示順と同じです。
+表示中のサービスごとに、5時間・週間の使用枠があと何日何時間何分でリセットされるかだけを表示します。並び順はメニューバーの表示順と同じです。
 
-Antigravityは選択中のモデル枠の名前も表示します。日時はMacのローカル時刻です。まだ取得していないときは「未取得」、時刻が提供されていないときは「リセット時刻は未提供」、時刻を過ぎたときは「リセット済み・更新待ち」と表示します。
+Antigravityは選択中のモデル枠の名前も表示します。
+
+1日以上は「あと○日○時間○分でリセット」、24時間未満は「あと○時間○分でリセット」、1時間未満は「あと○分でリセット」と表示します。ツールチップを開く直前に現在時刻で再計算します。
+
+まだ取得していないときは「未取得」、時刻が提供されていないときは「リセット時刻は未提供」、時刻を過ぎたときは「リセット済み・更新待ち」と表示します。
 
 ### 使い切ったら赤で表示
 
@@ -72,7 +76,7 @@ Antigravityは選択中のモデル枠の名前も表示します。日時はMac
 
 ## インストール
 
-1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.1-macos-universal.zip)** をダウンロードして展開します。
+1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.2-macos-universal.zip)** をダウンロードして展開します。
 2. `QuotaBar.app` を `Applications` または `~/Applications` に移動して起動します。
 3. 使うサービスの公式CLIを入れて、ログインしておきます（下の「必要な環境」を参照）。
 
@@ -160,7 +164,7 @@ bash scripts/test.sh
 - `--show` … 起動直後に詳細画面を開く
 - `--preview --show` … 保存設定に書き込まず、サンプルデータで操作を確認
 
-README用の画像は `bash scripts/render-screenshots.sh` でまとめて作成できます。ホバー画像は、実際のツールチップと同じテキストにmacOSのツールチップ用の背景を組み合わせたプレビューです。
+README用の画像は `bash scripts/render-screenshots.sh` でまとめて作成できます。`--tooltip-only` を付けるとホバー画像だけ更新します。ホバー画像は、実際のツールチップと同じテキストにmacOSのツールチップ用の背景を組み合わせたプレビューです。
 
 </details>
 

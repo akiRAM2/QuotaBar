@@ -276,6 +276,10 @@ import ServiceManagement
 
     /// Hover text follows the same order, visibility and selected quota group as the artwork.
     var resetTooltip: String {
+        resetTooltip(at: now)
+    }
+
+    func resetTooltip(at date: Date) -> String {
         guard !visibleProviders.isEmpty else {
             return "QuotaBar：全サービスを非表示中。クリックして表示設定を変更できます。"
         }
@@ -288,8 +292,8 @@ import ServiceManagement
                 title += "（\(group.name)）"
             }
             return "\(title)\n"
-                + "  5時間リセット  \(UsageFormatting.resetTime(snapshot?.fiveHour, now: now))\n"
-                + "  週間リセット  \(UsageFormatting.resetTime(snapshot?.weekly, now: now))"
+                + "  5時間  \(UsageFormatting.resetTime(snapshot?.fiveHour, now: date))\n"
+                + "  週間  \(UsageFormatting.resetTime(snapshot?.weekly, now: date))"
         }.joined(separator: "\n\n")
     }
 

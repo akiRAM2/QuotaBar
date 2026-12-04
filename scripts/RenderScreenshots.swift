@@ -13,6 +13,10 @@ extension Bundle {
         NSApplication.shared.setActivationPolicy(.prohibited)
         let output = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let model = UsageModel(preview: true)
+        if CommandLine.arguments.contains("--tooltip-only") {
+            try tooltip(model, to: output.appendingPathComponent("menubar-tooltip.png"))
+            return
+        }
         try status(model, dark: true, to: output.appendingPathComponent("menubar-dark.png"))
         try status(model, dark: false, to: output.appendingPathComponent("menubar.png"))
         try tooltip(model, to: output.appendingPathComponent("menubar-tooltip.png"))

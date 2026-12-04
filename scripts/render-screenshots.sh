@@ -13,4 +13,4 @@ for task_source in "$task_root"/Sources/QuotaBar/*.swift; do
 done
 swiftc -parse-as-library "${task_sources[@]}" "$task_root/scripts/RenderScreenshots.swift" -o "$task_temp/render"
 QUOTABAR_PREVIEW_RESOURCES="$task_root/dist/QuotaBar.app/Contents/Resources/QuotaBar_QuotaBar.bundle" \
-  "$task_temp/render" "$task_root/docs/screenshots"
+  "$task_temp/render" "$task_root/docs/screenshots" "$@"

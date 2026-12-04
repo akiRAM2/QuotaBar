@@ -117,28 +117,23 @@ struct UsageStore {
 }
 
 enum UsageFormatting {
-    static func resetTime(_ window: UsageWindow?, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+    static func resetTime(_ window: UsageWindow?, now: Date = Date()) -> String {
         guard let window else { return "未取得" }
         guard let reset = window.resetsAt else { return "リセット時刻は未提供" }
         guard reset > now else { return "リセット済み・更新待ち" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "M月d日 H:mm"
-        return formatter.string(from: reset)
+        return countdown(reset, now: now, includesMinutesForDays: true) + "でリセット"
     }
 
     static func percentage(_ window: UsageWindow?, remaining: Bool = false, now: Date = Date()) -> String {
         window?.percent(remaining: remaining, at: now).map { "\($0)%" } ?? "—"
     }
-    static func countdown(_ date: Date?, now: Date = Date()) -> String {
+    static func countdown(_ date: Date?, now: Date = Date(), includesMinutesForDays: Bool = false) -> String {
         guard let date else { return "リセット時刻は未提供" }
         let seconds = date.timeIntervalSince(now)
         guard seconds > 0 else { return "リセット済み・更新待ち" }
         let minutes = max(1, Int(ceil(seconds / 60)))
         let days = minutes / 1440, hours = (minutes % 1440) / 60, mins = minutes % 60
-        if days > 0 { return "あと\(days)日\(hours)時間" }
+        if days > 0 { return "あと\(days)日\(hours)時間" + (includesMinutesForDays ? "\(mins)分" : "") }
         if hours > 0 { return "あと\(hours)時間\(mins)分" }
         return "あと\(mins)分"
     }

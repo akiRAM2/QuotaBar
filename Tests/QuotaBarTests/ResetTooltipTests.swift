@@ -1,14 +1,22 @@
 import XCTest
+import AppKit
 @testable import QuotaBar
 
 final class ResetTooltipTests: XCTestCase {
     private let now = ISO8601DateFormatter().date(from: "2026-11-30T18:00:00Z")!
 
-    func testResetTimeUsesLocalDateAndDistinguishesMissingAndExpiredStates() {
-        let reset = now.addingTimeInterval(2 * 3600 + 28 * 60)
-        let window = UsageWindow(usedPercent: 40, resetsAt: reset)
-        XCTAssertEqual(UsageFormatting.resetTime(window, now: now, timeZone: TimeZone(identifier: "Asia/Tokyo")!), "12月1日 5:28")
-        XCTAssertEqual(UsageFormatting.resetTime(window, now: now, timeZone: TimeZone(secondsFromGMT: 0)!), "11月30日 20:28")
+    func testResetTimeFormatsCountdownAndDistinguishesMissingAndExpiredStates() {
+        let examples: [(TimeInterval, String)] = [
+            (1, "あと1分でリセット"),
+            (45 * 60, "あと45分でリセット"),
+            (2 * 3600 + 28 * 60, "あと2時間28分でリセット"),
+            (86400, "あと1日0時間0分でリセット"),
+            (3 * 86400 + 7 * 3600 + 30 * 60, "あと3日7時間30分でリセット")
+        ]
+        for (seconds, expected) in examples {
+            let window = UsageWindow(usedPercent: 40, resetsAt: now.addingTimeInterval(seconds))
+            XCTAssertEqual(UsageFormatting.resetTime(window, now: now), expected)
+        }
         XCTAssertEqual(UsageFormatting.resetTime(nil, now: now), "未取得")
         XCTAssertEqual(UsageFormatting.resetTime(UsageWindow(usedPercent: 40, resetsAt: nil), now: now), "リセット時刻は未提供")
         for reset in [now, now.addingTimeInterval(-1)] {
@@ -16,7 +24,7 @@ final class ResetTooltipTests: XCTestCase {
         }
     }
 
-    func testTooltipContainsOnlyVisibleServicesResetTimesInDisplayOrder() async {
+    func testTooltipContainsOnlyVisibleServicesCountdownsInDisplayOrder() async {
         await MainActor.run {
             let model = UsageModel(preview: true)
             model.setConfiguration(PollingConfiguration(isEnabled: false), for: .antigravity)
@@ -25,8 +33,9 @@ final class ResetTooltipTests: XCTestCase {
             XCTAssertEqual(sections.count, 2)
             XCTAssertTrue(sections[0].hasPrefix("Claude Code\n"))
             XCTAssertTrue(sections[1].hasPrefix("Codex\n"))
-            XCTAssertEqual(model.resetTooltip.components(separatedBy: "5時間リセット").count - 1, 2)
-            XCTAssertEqual(model.resetTooltip.components(separatedBy: "週間リセット").count - 1, 2)
+            XCTAssertEqual(model.resetTooltip.components(separatedBy: "  5時間  あと").count - 1, 2)
+            XCTAssertEqual(model.resetTooltip.components(separatedBy: "  週間  あと").count - 1, 2)
+            XCTAssertEqual(model.resetTooltip.components(separatedBy: "分でリセット").count - 1, 4)
             for excluded in ["Antigravity", "%", "残量", "自動更新", "クリック", "分ごと"] {
                 XCTAssertFalse(model.resetTooltip.contains(excluded))
             }
@@ -49,8 +58,8 @@ final class ResetTooltipTests: XCTestCase {
             model.antigravityGroup = group.name
             let selected = model.resetTooltip.components(separatedBy: "\n\n").last!
             XCTAssertEqual(selected, "Antigravity（Claude/GPT Models）\n"
-                + "  5時間リセット  \(UsageFormatting.resetTime(group.fiveHour, now: now))\n"
-                + "  週間リセット  未取得")
+                + "  5時間  \(UsageFormatting.resetTime(group.fiveHour, now: now))\n"
+                + "  週間  未取得")
             model.antigravityGroup = "removed group"
             let fallback = model.resetTooltip.components(separatedBy: "\n\n").last!
             XCTAssertTrue(fallback.hasPrefix("Antigravity（Gemini Models）\n"))
@@ -77,11 +86,45 @@ final class ResetTooltipTests: XCTestCase {
                 fiveHour: UsageWindow(usedPercent: 20, resetsAt: now.addingTimeInterval(1)),
                 weekly: UsageWindow(usedPercent: 30, resetsAt: nil), updatedAt: now)
             model.claude = nil
-            XCTAssertTrue(model.resetTooltip.contains("週間リセット  リセット時刻は未提供"))
-            XCTAssertTrue(model.resetTooltip.contains("Claude Code\n  5時間リセット  未取得\n  週間リセット  未取得"))
+            XCTAssertTrue(model.resetTooltip.contains("週間  リセット時刻は未提供"))
+            XCTAssertTrue(model.resetTooltip.contains("Claude Code\n  5時間  未取得\n  週間  未取得"))
             XCTAssertFalse(model.resetTooltip.contains("リセット済み・更新待ち"))
             model.now = now.addingTimeInterval(1)
-            XCTAssertTrue(model.resetTooltip.contains("Codex\n  5時間リセット  リセット済み・更新待ち"))
+            XCTAssertTrue(model.resetTooltip.contains("Codex\n  5時間  リセット済み・更新待ち"))
+        }
+    }
+    func testCountdownRoundsUpAtMinuteHourAndDayBoundaries() {
+        let examples: [(TimeInterval, String)] = [
+            (60, "あと1分でリセット"),
+            (60.1, "あと2分でリセット"),
+            (3599.1, "あと1時間0分でリセット"),
+            (3600, "あと1時間0分でリセット"),
+            (3600.1, "あと1時間1分でリセット"),
+            (86399.1, "あと1日0時間0分でリセット"),
+            (86400.1, "あと1日0時間1分でリセット")
+        ]
+        for (seconds, expected) in examples {
+            XCTAssertEqual(UsageFormatting.resetTime(
+                UsageWindow(usedPercent: 40, resetsAt: now.addingTimeInterval(seconds)), now: now), expected)
+        }
+        // The details panel retains its existing compact day format.
+        XCTAssertEqual(UsageFormatting.countdown(now.addingTimeInterval(3 * 86400 + 7 * 3600 + 30 * 60), now: now), "あと3日7時間")
+    }
+
+    func testNativeTooltipRecalculatesAtPresentationWithoutWaitingForPolling() async {
+        await MainActor.run {
+            let model = UsageModel(preview: true)
+            model.now = now
+            model.setConfiguration(PollingConfiguration(isEnabled: false), for: .claude)
+            model.setConfiguration(PollingConfiguration(isEnabled: false), for: .antigravity)
+            model.codex = UsageSnapshot(provider: .codex,
+                fiveHour: UsageWindow(usedPercent: 40, resetsAt: Date().addingTimeInterval(3600)),
+                weekly: nil, updatedAt: now)
+            let delegate = AppDelegate(model: model)
+            let tip = delegate.view(NSView(), stringForToolTip: 0, point: .zero, userData: nil)
+            XCTAssertEqual(tip, "Codex\n  5時間  あと1時間0分でリセット\n  週間  未取得")
+            XCTAssertEqual(model.now, now)
+            XCTAssertNotEqual(tip, model.resetTooltip)
         }
     }
 
