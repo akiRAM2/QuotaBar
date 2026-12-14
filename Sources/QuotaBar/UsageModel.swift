@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import Network
 import ServiceManagement
 
 @MainActor final class UsageModel: ObservableObject {
@@ -39,6 +40,10 @@ import ServiceManagement
     private var timer: Timer?
     private var schedule = PollingSchedule()
     private var started = false
+    private var wakeObserver: NSObjectProtocol?
+    private var pathMonitor: NWPathMonitor?
+    private var lastNetworkSatisfied: Bool?
+    private var delayedRefreshTasks: [UUID: Task<Void, Never>] = [:]
 
     init(preview: Bool = false, defaults: UserDefaults = .standard) {
         isPreview = preview
@@ -88,12 +93,57 @@ import ServiceManagement
                 self.refreshDueProviders()
             }
         }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
-                for provider in self.visibleProviders {
-                    self.refresh(provider)
+                // Wait briefly after wake so Wi-Fi / network interfaces finish reconnecting.
+                self?.scheduleDelayedRefresh(after: 5) { _ in true }
+            }
+        }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let isSatisfied = path.status == .satisfied
+            Task { @MainActor in
+                guard let self, self.started else { return }
+                let wasSatisfied = self.lastNetworkSatisfied
+                self.lastNetworkSatisfied = isSatisfied
+                if isSatisfied && wasSatisfied == false {
+                    self.scheduleDelayedRefresh(after: 3) { provider in
+                        self.error(for: provider) != nil || self.isStale(provider)
+                    }
                 }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "local.akiram.quotabar.network", qos: .utility))
+        pathMonitor = monitor
+    }
+
+    func stop() {
+        started = false
+        timer?.invalidate()
+        timer = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        lastNetworkSatisfied = nil
+        for task in delayedRefreshTasks.values { task.cancel() }
+        delayedRefreshTasks.removeAll()
+    }
+
+    private func scheduleDelayedRefresh(after delay: TimeInterval, where predicate: @escaping (Provider) -> Bool) {
+        let id = UUID()
+        delayedRefreshTasks[id] = Task { [weak self] in
+            defer { self?.delayedRefreshTasks.removeValue(forKey: id) }
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.started else { return }
+            self.now = Date()
+            for provider in self.providerOrder
+                where self.configuration(for: provider).canAutomaticallyRefresh && predicate(provider) {
+                self.refresh(provider)
             }
         }
     }
@@ -132,12 +182,18 @@ import ServiceManagement
                         antigravityGroup = snapshot.groups?.first?.name ?? antigravityGroup
                     }
                 }
+                schedule.didSucceed(provider)
                 try? store.write(snapshot)
             case .failure(let error):
                 switch provider {
                 case .codex: codexError = error.localizedDescription
                 case .claude: claudeError = error.localizedDescription
                 case .antigravity: antigravityError = error.localizedDescription
+                }
+                if provider == .claude && authentication == .loggedOut {
+                    schedule.didSucceed(provider)
+                } else {
+                    schedule.didFail(provider)
                 }
             }
             refreshingProviders.remove(provider); now = Date()
@@ -147,7 +203,8 @@ import ServiceManagement
     private func refreshDueProviders() {
         let date = Date()
         for provider in providerOrder where schedule.isDue(provider, configuration: configuration(for: provider),
-                                                               inFlight: refreshingProviders, now: date) {
+                                                               inFlight: refreshingProviders, now: date,
+                                                               snapshot: snapshot(for: provider)) {
             refresh(provider)
         }
     }
@@ -234,7 +291,7 @@ import ServiceManagement
 
     func isStale(_ provider: Provider) -> Bool {
         guard let snapshot = snapshot(for: provider) else { return false }
-        return now.timeIntervalSince(snapshot.updatedAt) > configuration(for: provider).interval + 60
+        return now.timeIntervalSince(snapshot.updatedAt) > configuration(for: provider).interval + 90
     }
 
     func setBridge(_ installed: Bool) {

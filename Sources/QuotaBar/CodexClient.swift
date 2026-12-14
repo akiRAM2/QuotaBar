@@ -1,33 +1,96 @@
 import Foundation
+import CoreFoundation
 import Darwin
 
 final class CodexClient {
-    static func executable() -> URL? {
+    struct LaunchError: Error {
+        let message: String
+    }
+
+    struct RPCResponse {
+        let id: Int
+        let result: [String: Any]?
+        let error: Any?
+    }
+
+    static func executable() -> URL? { executables().first }
+
+    static func executables() -> [URL] {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser.path
-        let candidates = [
+        let rawCandidates = [
             "/opt/homebrew/bin/codex", "/usr/local/bin/codex", "\(home)/.local/bin/codex",
             "/Applications/Codex.app/Contents/Resources/codex",
             "\(home)/Applications/Codex.app/Contents/Resources/codex"
         ] + (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map { "\($0)/codex" }
-        return candidates.first(where: { fm.isExecutableFile(atPath: $0) }).map { URL(fileURLWithPath: $0) }
+        var seen: Set<String> = []
+        var found: [URL] = []
+        for path in rawCandidates where !path.isEmpty {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            if seen.insert(url.path).inserted, fm.isExecutableFile(atPath: url.path) {
+                found.append(url)
+            }
+        }
+        return found
     }
 
     /// Only initialize and read quota; never create a thread or start inference.
     func fetch(timeout: TimeInterval = 25, executableURL: URL? = nil) throws -> UsageSnapshot {
-        guard let executable = executableURL ?? Self.executable() else {
-            throw UsageError.message("Codex CLIが見つかりません。Codex CLIをインストールしてログインしてください。")
+        let candidates = executableURL.map { [$0] } ?? Self.executables()
+        guard !candidates.isEmpty else {
+            throw UsageError.message("Codex CLIが見つかりません。CodexアプリまたはCLIをインストールしてログインしてください。")
         }
+        return try Self.executeWithLaunchFallback(candidates) { candidate in
+            try fetchOnce(timeout: timeout, executable: candidate)
+        }
+    }
+
+    static func executeWithLaunchFallback(
+        _ candidates: [URL],
+        attempt: (URL) throws -> UsageSnapshot
+    ) throws -> UsageSnapshot {
+        var lastLaunchError: LaunchError?
+        for candidate in candidates {
+            do {
+                return try attempt(candidate)
+            } catch let error as LaunchError {
+                // Fall back to the next binary only when this binary could not be started at all.
+                lastLaunchError = error
+            }
+        }
+        throw UsageError.message(lastLaunchError?.message
+            ?? "Codexの起動に失敗しました。CodexアプリまたはCLIの状態を確認してください。")
+    }
+
+    static func parseRPCResponse(_ line: Data) -> RPCResponse? {
+        guard let message = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return nil }
+        // Ignore server-initiated notifications and requests even if they carry an integer id.
+        if message["method"] != nil { return nil }
+        guard let idNumber = message["id"] as? NSNumber,
+              CFGetTypeID(idNumber) != CFBooleanGetTypeID() else { return nil }
+        let rawDouble = idNumber.doubleValue
+        guard rawDouble.isFinite, floor(rawDouble) == rawDouble else { return nil }
+        let id = idNumber.intValue
+        guard id == 1 || id == 2 else { return nil }
+        let result = message["result"] as? [String: Any]
+        let error: Any? = message["error"].flatMap { $0 is NSNull ? nil : $0 }
+        guard result != nil || error != nil else { return nil }
+        return RPCResponse(id: id, result: result, error: error)
+    }
+
+    private func fetchOnce(timeout: TimeInterval, executable: URL) throws -> UsageSnapshot {
+        let workspace = try CLIProcess.ensureWorkspaceDirectory()
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = executable
         process.arguments = ["app-server", "--stdio"]
-        process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        process.currentDirectoryURL = workspace
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         let done = DispatchSemaphore(value: 0)
         let lock = NSLock()
         var buffer = Data()
+        var totalBytes = 0
         var outcome: Result<UsageSnapshot, Error>?
 
         func finish(_ result: Result<UsageSnapshot, Error>) {
@@ -49,23 +112,23 @@ final class CodexClient {
                 finish(.failure(UsageError.message("Codexとの接続が終了しました。CLIのログイン・設定を確認してください。")))
                 return
             }
-            buffer.append(data)
-            guard buffer.count < 4_194_304 else {
+            totalBytes += data.count
+            guard totalBytes <= 4_194_304 else {
                 finish(.failure(UsageError.message("Codexの応答サイズが上限を超えました。"))); return
             }
+            buffer.append(data)
             while let newline = buffer.firstIndex(of: 10) {
                 let line = Data(buffer[..<newline]); buffer.removeSubrange(...newline)
-                guard let message = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-                      let id = message["id"] as? Int, id == 1 || id == 2 else { continue }
-                if message["error"] != nil {
+                guard let response = Self.parseRPCResponse(line) else { continue }
+                if response.error != nil {
                     finish(.failure(UsageError.message("使用枠を取得できませんでした。ターミナルで codex login の状態を確認してください。")))
                     return
                 }
                 do {
-                    if id == 1 {
+                    if response.id == 1 {
                         try send(["method": "initialized"])
                         try send(["id": 2, "method": "account/rateLimits/read", "params": [:]])
-                    } else if let result = message["result"] as? [String: Any] {
+                    } else if let result = response.result {
                         finish(.success(try UsageSnapshot.codex(result)))
                     }
                 } catch { finish(.failure(error)) }
@@ -81,9 +144,14 @@ final class CodexClient {
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
             try? output.fileHandleForReading.close()
         }
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            throw LaunchError(message: "Codexの起動に失敗しました。CodexアプリまたはCLIの状態を確認してください。")
+        }
+        let clientVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.3"
         try send(["id": 1, "method": "initialize", "params": ["clientInfo": [
-            "name": "quota_bar", "title": "QuotaBar", "version": "1.0.0"
+            "name": "quota_bar", "title": "QuotaBar", "version": clientVersion
         ]]])
         let completed = done.wait(timeout: .now() + timeout) == .success
         lock.lock(); defer { lock.unlock() }

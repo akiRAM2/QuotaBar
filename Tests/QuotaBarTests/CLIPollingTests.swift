@@ -27,6 +27,27 @@ final class CLIPollingTests: XCTestCase {
         XCTAssertNil(ClaudeUsageParser.resetDate("unavailable", now: now))
     }
 
+    func testClaudeParsesOutputWithElapsedSegmentBeforeReset() throws {
+        let now = iso.date(from: "2026-12-14T14:30:00Z")!
+        let output = "You are currently using your subscription to power your Claude Code usage\r\n\r\n"
+            + "Current session: 64% used · 1h 44m of 5h · resets Dec 15, 2:30am (Asia/Tokyo)\r\n"
+            + "Current week (all models): 70% used · day 6 of 7 · resets Dec 16, 9am (Asia/Tokyo)\r\n"
+        let snapshot = try ClaudeUsageParser.parse(output, now: now)
+        XCTAssertEqual(snapshot.fiveHour?.usedPercent, 64)
+        XCTAssertEqual(snapshot.fiveHour?.resetsAt, iso.date(from: "2026-12-14T17:30:00Z"))
+        XCTAssertEqual(snapshot.weekly?.usedPercent, 70)
+        XCTAssertEqual(snapshot.weekly?.resetsAt, iso.date(from: "2026-12-16T00:00:00Z"))
+    }
+
+    func testClaudeParsesOutputWithElapsedSegmentAndNoReset() throws {
+        let now = iso.date(from: "2026-12-14T14:30:00Z")!
+        let output = "Current session: 0% used · 0m of 5h\n"
+        let snapshot = try ClaudeUsageParser.parse(output, now: now)
+        XCTAssertEqual(snapshot.fiveHour?.usedPercent, 0)
+        XCTAssertNil(snapshot.fiveHour?.resetsAt)
+        XCTAssertNil(snapshot.weekly)
+    }
+
     func testClaudeMissingQuotaDoesNotBecomeZero() {
         XCTAssertThrowsError(try ClaudeUsageParser.parse("Authentication required"))
         XCTAssertThrowsError(try ClaudeUsageParser.parse("Current session: 150% used"))

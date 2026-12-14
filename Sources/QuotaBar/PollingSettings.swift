@@ -54,16 +54,55 @@ struct PollingPreferences: Codable, Equatable {
 }
 
 struct PollingSchedule {
+    static let retryDelay: TimeInterval = 30
+    static let expiredRefreshCooldown: TimeInterval = 60
+
     private var lastAttempts: [Provider: Date] = [:]
+    private var failures: [Provider: Int] = [:]
 
     func isDue(_ provider: Provider, configuration: PollingConfiguration,
-               inFlight: Set<Provider>, now: Date) -> Bool {
+               inFlight: Set<Provider>, now: Date, snapshot: UsageSnapshot? = nil) -> Bool {
         guard configuration.canAutomaticallyRefresh, !inFlight.contains(provider) else { return false }
         guard let last = lastAttempts[provider] else { return true }
-        return now.timeIntervalSince(last) >= configuration.interval
+        let elapsed = now.timeIntervalSince(last)
+        if elapsed >= nextInterval(for: provider, configuration: configuration) { return true }
+        // Refresh once after a pre-reset snapshot passes its reset time; avoid repeated refreshes if the server still returns an old reset.
+        if (failures[provider] ?? 0) == 0,
+           Self.hasNewlyExpiredWindow(snapshot, now: now),
+           elapsed >= Self.expiredRefreshCooldown {
+            return true
+        }
+        return false
     }
 
     mutating func didStart(_ provider: Provider, at date: Date) {
         lastAttempts[provider] = date
+    }
+
+    mutating func didSucceed(_ provider: Provider) {
+        failures.removeValue(forKey: provider)
+    }
+
+    mutating func didFail(_ provider: Provider) {
+        failures[provider, default: 0] += 1
+    }
+
+    private func nextInterval(for provider: Provider, configuration: PollingConfiguration) -> TimeInterval {
+        // Retry once after a transient failure; if it fails again, return to the normal polling interval.
+        if failures[provider] == 1 {
+            return min(Self.retryDelay, configuration.interval)
+        }
+        return configuration.interval
+    }
+
+    private static func hasNewlyExpiredWindow(_ snapshot: UsageSnapshot?, now: Date) -> Bool {
+        guard let snapshot else { return false }
+        return isNewlyExpired(snapshot.fiveHour, updatedAt: snapshot.updatedAt, now: now)
+            || isNewlyExpired(snapshot.weekly, updatedAt: snapshot.updatedAt, now: now)
+    }
+
+    private static func isNewlyExpired(_ window: UsageWindow?, updatedAt: Date, now: Date) -> Bool {
+        guard let reset = window?.resetsAt else { return false }
+        return updatedAt < reset && reset <= now
     }
 }

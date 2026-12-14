@@ -3,12 +3,19 @@ import Foundation
 enum ClaudeUsageParser {
     static func parse(_ output: String, now: Date = Date()) throws -> UsageSnapshot {
         var five: UsageWindow?, week: UsageWindow?
-        let pattern = #"^Current (session|week \(all models\)):\s*([0-9]+(?:\.[0-9]+)?)% used(?:\s*·\s*resets (.*))?$"#
-        let regex = try NSRegularExpression(pattern: pattern, options: [.anchorsMatchLines])
-        let ns = output as NSString
-        for match in regex.matches(in: output, range: NSRange(location: 0, length: ns.length)) {
+        let normalized = output.replacingOccurrences(of: "\r", with: "")
+        let linePattern = #"^Current (session|week \(all models\)):\s*([0-9]+(?:\.[0-9]+)?)% used(.*)$"#
+        let resetSegmentPattern = #"(?:^|[·•|])\s*resets\s+([^·•|]+)"#
+        let lineRegex = try NSRegularExpression(pattern: linePattern, options: [.anchorsMatchLines])
+        let resetSegmentRegex = try NSRegularExpression(pattern: resetSegmentPattern, options: [.caseInsensitive])
+        let ns = normalized as NSString
+        for match in lineRegex.matches(in: normalized, range: NSRange(location: 0, length: ns.length)) {
             guard let percent = Double(ns.substring(with: match.range(at: 2))), (0...100).contains(percent) else { continue }
-            let resetText = match.range(at: 3).location == NSNotFound ? nil : ns.substring(with: match.range(at: 3))
+            let trailing = ns.substring(with: match.range(at: 3))
+            let trailingNS = trailing as NSString
+            let resetText = resetSegmentRegex.firstMatch(
+                in: trailing, range: NSRange(location: 0, length: trailingNS.length)
+            ).map { trailingNS.substring(with: $0.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines) }
             let value = UsageWindow(usedPercent: percent, resetsAt: resetText.flatMap { resetDate($0, now: now) })
             if ns.substring(with: match.range(at: 1)) == "session" { five = value } else { week = value }
         }
@@ -20,7 +27,7 @@ enum ClaudeUsageParser {
 
     /// Claude's built-in /usage emits English dates without a year. The process uses TZ=UTC.
     static func resetDate(_ text: String, now: Date) -> Date? {
-        let pattern = #"^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}) at )?(\d{1,2})(?::(\d{2}))?(am|pm)(?: \(([^)]+)\))?$"#
+        let pattern = #"^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:,| at) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?: \(([^)]+)\))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         let ns = text as NSString

@@ -12,12 +12,17 @@ enum AntigravityCLI {
         guard let executable = executable() else {
             throw UsageError.message("Antigravity CLIが見つかりません。公式CLI（agy）をインストールしてください。")
         }
+        // Quota reads must not launch the CLI's background updater.
         let output = try CLIProcess.run(executable: executable,
-            arguments: ["--print", "/usage", "--print-timeout", "20s", "--settings", "{\"toolPermission\":\"strict\"}"])
+            arguments: ["usage"],
+            environment: [
+                // This CLI checks the literal string "true"; "1" does not disable its updater.
+                "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
+            ])
         return try parse(output)
     }
 
-    /// The official non-interactive /usage command returns four tab-separated columns.
+    /// The dedicated usage command returns four tab-separated columns.
     static func parse(_ output: String, now: Date = Date()) throws -> UsageSnapshot {
         var groups: [UsageQuotaGroup] = []
         let iso = ISO8601DateFormatter()

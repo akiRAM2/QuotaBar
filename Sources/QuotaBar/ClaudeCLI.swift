@@ -5,10 +5,16 @@ enum ClaudeAuthentication: String {
 }
 
 enum ClaudeCLI {
+    private static let pollingEnvironment = [
+        "DISABLE_AUTOUPDATER": "1",
+        "FORCE_AUTOUPDATE_PLUGINS": "0"
+    ]
+
     static func fetchUsage() throws -> UsageSnapshot {
         guard let executable = executable() else { throw UsageError.message("Claude CLIが見つかりません。") }
         let output = try CLIProcess.run(executable: executable,
-            arguments: ["--safe-mode", "--tools", "", "--print", "/usage"], environment: ["TZ": "UTC"])
+            arguments: ["--safe-mode", "--tools", "", "--print", "/usage"],
+            environment: pollingEnvironment.merging(["TZ": "UTC"]) { _, value in value })
         return try ClaudeUsageParser.parse(output)
     }
     static func executable() -> URL? {
@@ -31,6 +37,7 @@ enum ClaudeCLI {
         process.executableURL = executable
         process.arguments = ["auth", "status"]
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        process.environment = ProcessInfo.processInfo.environment.merging(pollingEnvironment) { _, value in value }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

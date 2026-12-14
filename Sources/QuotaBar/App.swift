@@ -109,6 +109,10 @@ import Darwin
         openDetails()
         return true
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.stop()
+    }
 }
 
 @main struct QuotaBarMain {

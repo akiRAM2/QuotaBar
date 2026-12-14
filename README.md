@@ -3,7 +3,7 @@
 Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 Windows版はこちら☞ [akiRAM2/QuotaBar_Windows](https://github.com/akiRAM2/QuotaBar_Windows)
 
-## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.2-macos-universal.zip)
+## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)
 
 ZIPを展開して `QuotaBar.app` を `Applications` または `~/Applications` に移動し、起動するだけ。Apple Silicon・Intel共通です。変更点は [最新のリリースページ](https://github.com/akiRAM2/QuotaBar/releases/latest) へ。
 
@@ -76,7 +76,7 @@ Antigravityは選択中のモデル枠の名前も表示します。
 
 ## インストール
 
-1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.2-macos-universal.zip)** をダウンロードして展開します。
+1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)** をダウンロードして展開します。
 2. `QuotaBar.app` を `Applications` または `~/Applications` に移動して起動します。
 3. 使うサービスの公式CLIを入れて、ログインしておきます（下の「必要な環境」を参照）。
 
@@ -114,7 +114,7 @@ bash scripts/package-release.sh
 |---|---|---|
 | Codex | `codex` | Homebrew・`~/.local/bin`・`Codex.app` 内・PATH |
 | Claude Code | `claude` | Homebrew・`~/.local/bin`・PATH。`claude --safe-mode --tools "" --print /usage` に対応したバージョン |
-| Antigravity | `agy` | `~/.local/bin`・Homebrew・PATH。`agy --print /usage` に対応したバージョン |
+| Antigravity | `agy` | `~/.local/bin`・Homebrew・PATH。`agy usage` に対応したバージョン |
 
 従量課金APIの利用額やコンテキスト使用率を表示するアプリではありません。
 
@@ -134,8 +134,8 @@ macOS標準のメニューバー項目（`NSStatusItem`）として表示しま�
 ## 使用量の取得
 
 - **Codex:** 公式CLIの `app-server --stdio` に `initialize` → `account/rateLimits/read` だけを送ります。300分と10080分の使用枠を識別します。
-- **Claude Code:** 公式CLIの非対話 `/usage` を、safe modeでツールをすべて無効にし、専用作業フォルダーで実行します。ログイン状態は `claude auth status` で確認します。作業中のステータスライン出力を待つ必要はありません。
-- **Antigravity:** 公式CLIの非対話 `/usage` が返す、モデル枠別の5時間・週間の残量を使います。リセット時刻が未提供の場合は推測しません。
+- **Claude Code:** 公式CLIの非対話 `/usage` を、safe modeでツールをすべて無効にし、専用作業フォルダーで実行します。取得するプロセス内だけ自動更新を無効にします。ログイン状態は `claude auth status` で確認します。作業中のステータスライン出力を待つ必要はありません。
+- **Antigravity:** 公式CLIの使用量取得専用コマンド `agy usage` が返す、モデル枠別の5時間・週間の残量を使います。取得するプロセス内だけ `AGY_CLI_DISABLE_AUTO_UPDATE=true` を設定し、自動更新とそのバージョン確認を起動しません。このCLIでは値は文字列 `true` が必要です（`1` は無効）。普段のAntigravityの更新設定は変更しません。リセット時刻が未提供の場合は推測しません。
 
 ### プライバシー
 

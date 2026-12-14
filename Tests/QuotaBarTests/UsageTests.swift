@@ -121,4 +121,40 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(snapshot.fiveHour?.usedPercent, 17)
         XCTAssertEqual(snapshot.weekly?.usedPercent, 49)
     }
+
+    func testCodexRPCParserIgnoresServerRequestsWithMatchingId() {
+        XCTAssertNil(CodexClient.parseRPCResponse(Data(#"{"id":1,"method":"account/chatgptAuthTokens/refresh","params":{}}"#.utf8)))
+        XCTAssertNil(CodexClient.parseRPCResponse(Data(#"{"method":"skills/changed","params":{}}"#.utf8)))
+        XCTAssertNil(CodexClient.parseRPCResponse(Data(#"{"id":true,"result":{}}"#.utf8)))
+        let ok = CodexClient.parseRPCResponse(Data(#"{"id":1,"result":{"userAgent":"quota_bar"}}"#.utf8))
+        XCTAssertEqual(ok?.id, 1)
+        XCTAssertNotNil(ok?.result)
+        XCTAssertNil(ok?.error)
+        let err = CodexClient.parseRPCResponse(Data(#"{"id":2,"error":{"code":-32000,"message":"temporary error"}}"#.utf8))
+        XCTAssertEqual(err?.id, 2)
+        XCTAssertNil(err?.result)
+        XCTAssertNotNil(err?.error)
+    }
+
+    func testCodexFallsBackOnlyOnLaunchError() throws {
+        let first = URL(fileURLWithPath: "/tmp/first-codex")
+        let second = URL(fileURLWithPath: "/tmp/second-codex")
+        let expected = UsageSnapshot(provider: .codex, fiveHour: UsageWindow(usedPercent: 10, resetsAt: now.addingTimeInterval(7200)), updatedAt: now)
+
+        var tried: [String] = []
+        let fallback = try CodexClient.executeWithLaunchFallback([first, second]) { url in
+            tried.append(url.path)
+            if url == first { throw CodexClient.LaunchError(message: "launch failed") }
+            return expected
+        }
+        XCTAssertEqual(tried, [first.path, second.path])
+        XCTAssertEqual(fallback, expected)
+
+        var runtimeTried: [String] = []
+        XCTAssertThrowsError(try CodexClient.executeWithLaunchFallback([first, second]) { url in
+            runtimeTried.append(url.path)
+            throw UsageError.message("connection closed")
+        })
+        XCTAssertEqual(runtimeTried, [first.path])
+    }
 }

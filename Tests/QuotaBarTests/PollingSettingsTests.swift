@@ -63,6 +63,52 @@ final class PollingSettingsTests: XCTestCase {
         XCTAssertTrue(schedule.isDue(.claude, configuration: PollingConfiguration(), inFlight: [], now: now.addingTimeInterval(600)))
     }
 
+    func testScheduleRetriesOnceAfterFailureThenReturnsToNormalInterval() {
+        var schedule = PollingSchedule()
+        let config = PollingConfiguration(intervalMinutes: 15)
+
+        // 1st failure -> retry once after 30s.
+        schedule.didStart(.codex, at: now)
+        schedule.didFail(.codex)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: now.addingTimeInterval(20)))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: config, inFlight: [], now: now.addingTimeInterval(30)))
+
+        // 2nd failure -> back to normal 15-minute interval (no further short retries).
+        let retryAt = now.addingTimeInterval(30)
+        schedule.didStart(.codex, at: retryAt)
+        schedule.didFail(.codex)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: retryAt.addingTimeInterval(300)))
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: retryAt.addingTimeInterval(840)))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: config, inFlight: [], now: retryAt.addingTimeInterval(900)))
+
+        // Success resets failure state.
+        let recoveredAt = retryAt.addingTimeInterval(900)
+        schedule.didStart(.codex, at: recoveredAt)
+        schedule.didSucceed(.codex)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: recoveredAt.addingTimeInterval(600)))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: config, inFlight: [], now: recoveredAt.addingTimeInterval(900)))
+    }
+
+    func testScheduleRefreshesOnceAfterWindowExpiresWithoutLooping() {
+        var schedule = PollingSchedule()
+        let config = PollingConfiguration(intervalMinutes: 15)
+        let resetAt = now.addingTimeInterval(90)
+        let preResetSnapshot = UsageSnapshot(provider: .codex, fiveHour: UsageWindow(usedPercent: 80, resetsAt: resetAt), updatedAt: now)
+
+        schedule.didStart(.codex, at: now)
+        schedule.didSucceed(.codex)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: now.addingTimeInterval(80), snapshot: preResetSnapshot))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: config, inFlight: [], now: now.addingTimeInterval(95), snapshot: preResetSnapshot))
+
+        // If the post-reset refresh still returns the old reset timestamp, wait for the normal interval instead of looping.
+        let postResetAt = now.addingTimeInterval(95)
+        let staleServerSnapshot = UsageSnapshot(provider: .codex, fiveHour: UsageWindow(usedPercent: 80, resetsAt: resetAt), updatedAt: postResetAt)
+        schedule.didStart(.codex, at: postResetAt)
+        schedule.didSucceed(.codex)
+        XCTAssertFalse(schedule.isDue(.codex, configuration: config, inFlight: [], now: postResetAt.addingTimeInterval(90), snapshot: staleServerSnapshot))
+        XCTAssertTrue(schedule.isDue(.codex, configuration: config, inFlight: [], now: postResetAt.addingTimeInterval(900), snapshot: staleServerSnapshot))
+    }
+
     func testCombinedSwitchAndIntervalPersistTogether() throws {
         var preferences = PollingPreferences()
         preferences.set(PollingConfiguration(isVisible: false, intervalMinutes: 30), for: .codex)

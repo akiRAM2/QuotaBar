@@ -2,12 +2,21 @@ import Foundation
 import Darwin
 
 enum CLIProcess {
+    static var workspaceDirectory: URL {
+        UsageStore().directory.appendingPathComponent("PollingWorkspace", isDirectory: true)
+    }
+
+    static func ensureWorkspaceDirectory() throws -> URL {
+        let directory = workspaceDirectory
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        return directory
+    }
+
     /// Only fixed built-in quota commands are passed here. Output stays in memory.
     static func run(executable: URL, arguments: [String], timeout: TimeInterval = 35,
                     environment: [String: String] = [:]) throws -> String {
-        let directory = UsageStore().directory.appendingPathComponent("PollingWorkspace", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
+        let directory = try ensureWorkspaceDirectory()
         let process = Process(), output = Pipe(), done = DispatchSemaphore(value: 0)
         let lock = NSLock()
         var captured = Data()
