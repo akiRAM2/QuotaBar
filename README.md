@@ -3,7 +3,7 @@
 Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 Windows版はこちら☞ [akiRAM2/QuotaBar_Windows](https://github.com/akiRAM2/QuotaBar_Windows)
 
-## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)
+## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.7-macos-universal.zip)
 
 ZIPを展開して `QuotaBar.app` を `Applications` または `~/Applications` に移動し、起動するだけ。Apple Silicon・Intel共通です。変更点は [最新のリリースページ](https://github.com/akiRAM2/QuotaBar/releases/latest) へ。
 
@@ -76,7 +76,7 @@ Antigravityは選択中のモデル枠の名前も表示します。
 
 ## インストール
 
-1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)** をダウンロードして展開します。
+1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.7-macos-universal.zip)** をダウンロードして展開します。
 2. `QuotaBar.app` を `Applications` または `~/Applications` に移動して起動します。
 3. 使うサービスの公式CLIを入れて、ログインしておきます（下の「必要な環境」を参照）。
 

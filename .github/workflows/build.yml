@@ -1,0 +1,44 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: bash scripts/test.sh
+
+  package:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package (universal app)
+        run: bash scripts/package-release.sh
+      - name: Smoke test the packaged app with a stub Claude CLI
+        run: |
+          mkdir -p "$RUNNER_TEMP/stub"
+          cat > "$RUNNER_TEMP/stub/claude" <<EOF
+          #!/bin/bash
+          echo "Current session: 0% used · 0m of 5h"
+          echo "Current week (all models): 6% used · day 3 of 7 · resets $(date -u -v+3d '+%b %-d, %Y, 8pm') (UTC)"
+          EOF
+          chmod +x "$RUNNER_TEMP/stub/claude"
+          # Codex and Antigravity are not installed here, so --diagnose itself exits with 1.
+          PATH="$RUNNER_TEMP/stub:$PATH" dist/QuotaBar.app/Contents/MacOS/QuotaBar --diagnose | tee "$RUNNER_TEMP/usage.json" || true
+          grep -F "$(date -u -v+3d '+%Y-%m-%dT20:00:00Z')" "$RUNNER_TEMP/usage.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuotaBar-macos-universal
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS
+          if-no-files-found: error
