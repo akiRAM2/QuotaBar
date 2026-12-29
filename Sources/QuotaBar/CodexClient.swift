@@ -83,6 +83,7 @@ final class CodexClient {
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = executable
         process.arguments = ["app-server", "--stdio"]
+        process.environment = CLIProcess.environment(for: executable)
         process.currentDirectoryURL = workspace
         process.standardInput = input
         process.standardOutput = output
@@ -149,7 +150,7 @@ final class CodexClient {
         } catch {
             throw LaunchError(message: "Codexの起動に失敗しました。CodexアプリまたはCLIの状態を確認してください。")
         }
-        let clientVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.3"
+        let clientVersion = UpdateCheck.currentVersionString
         try send(["id": 1, "method": "initialize", "params": ["clientInfo": [
             "name": "quota_bar", "title": "QuotaBar", "version": clientVersion
         ]]])

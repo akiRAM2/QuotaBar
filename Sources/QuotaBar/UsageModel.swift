@@ -22,6 +22,7 @@ import ServiceManagement
     @Published var warningSettingsExpanded = false
     var refreshing: Bool { !refreshingProviders.isEmpty }
     @Published var bridgeInstalled = false
+    @Published private(set) var availableUpdate: AvailableUpdate?
     @Published var now = Date()
     @Published var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Published var showsRemaining: Bool {
@@ -44,6 +45,7 @@ import ServiceManagement
     private var pathMonitor: NWPathMonitor?
     private var lastNetworkSatisfied: Bool?
     private var delayedRefreshTasks: [UUID: Task<Void, Never>] = [:]
+    private var updateCheckTask: Task<Void, Never>?
 
     init(preview: Bool = false, defaults: UserDefaults = .standard) {
         isPreview = preview
@@ -86,6 +88,7 @@ import ServiceManagement
         guard !started else { return }
         started = true
         refreshDueProviders()
+        checkForUpdate()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
@@ -132,6 +135,27 @@ import ServiceManagement
         lastNetworkSatisfied = nil
         for task in delayedRefreshTasks.values { task.cancel() }
         delayedRefreshTasks.removeAll()
+        updateCheckTask?.cancel()
+        updateCheckTask = nil
+    }
+
+    /// Runs once, when the app starts.
+    private func checkForUpdate() {
+        guard !isPreview else { return }
+        updateCheckTask?.cancel()
+        updateCheckTask = Task { [weak self] in
+            do {
+                let update = try await UpdateCheck.fetch()
+                guard !Task.isCancelled, let self, self.started else { return }
+                if update != self.availableUpdate { self.availableUpdate = update }
+            } catch {
+                // Offline or rate-limited: the next start checks again.
+            }
+        }
+    }
+
+    func setPreviewUpdate(_ update: AvailableUpdate?) {
+        availableUpdate = update
     }
 
     private func scheduleDelayedRefresh(after delay: TimeInterval, where predicate: @escaping (Provider) -> Bool) {

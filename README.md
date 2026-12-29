@@ -3,7 +3,7 @@
 Codex・Claude Code・Google Antigravityの5時間／週間の使用枠を、Macのメニューバーにアイコンと短い横バーで表示するアプリです。
 Windows版はこちら☞ [akiRAM2/QuotaBar_Windows](https://github.com/akiRAM2/QuotaBar_Windows)
 
-## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)
+## 📥 [最新版をダウンロード](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.7-macos-universal.zip)
 
 ZIPを展開して `QuotaBar.app` を `Applications` または `~/Applications` に移動し、起動するだけ。Apple Silicon・Intel共通です。変更点は [最新のリリースページ](https://github.com/akiRAM2/QuotaBar/releases/latest) へ。
 
@@ -55,6 +55,7 @@ Antigravityは選択中のモデル枠の名前も表示します。
 - **見出し左端の6ドット・アイコン・名前を上下にドラッグすると表示順を並び替えられます**（右クリックの「上へ移動／下へ移動」でも可）。メニューバーの並びにも連動します。ドラッグ中のEscで元の並びに戻せます。
 - 上部の更新ボタンは、表示中のサービスをまとめて更新します。オプションメニュー（…）から、ログイン時の自動起動を設定できます。
 - AntigravityはGemini枠、Claude/GPT枠など、公式CLIが返すモデル枠を選べます。
+- GitHubに新しい版が出ていると、上部に「新しい版があります」とリリースページへのリンクを出します。確認は起動時に1回だけで、ダウンロードや入れ替えは自動ではしません。いまの版は画面の一番下に出ます。
 
 ### サービスの表示切り替えと警告色の設定
 
@@ -76,7 +77,7 @@ Antigravityは選択中のモデル枠の名前も表示します。
 
 ## インストール
 
-1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.3-macos-universal.zip)** をダウンロードして展開します。
+1. **[最新版のZIP](https://github.com/akiRAM2/QuotaBar/releases/latest/download/QuotaBar-v1.0.7-macos-universal.zip)** をダウンロードして展開します。
 2. `QuotaBar.app` を `Applications` または `~/Applications` に移動して起動します。
 3. 使うサービスの公式CLIを入れて、ログインしておきます（下の「必要な環境」を参照）。
 
@@ -141,6 +142,7 @@ macOS標準のメニューバー項目（`NSStatusItem`）として表示しま�
 
 - アプリは認証トークンを取り出しません。各公式CLIが自身のログイン情報を使います。
 - モデルに通常の質問を送って使用量を取得することはありません。CLIとデスクトップアプリが別アカウントの場合は、CLI側のアカウントの値になります。
+- 新しい版の確認では、GitHubの公開API（`api.github.com/repos/akiRAM2/QuotaBar/releases/latest`）に、アプリの版だけを付けて問い合わせます。使用量や設定は送りません。
 - `~/Library/Application Support/QuotaBar/` に保存するのは、使用率・リセット時刻・取得日時・Antigravityのモデル枠です。CLIの生出力や認証情報は保存しません。
 - 表示順・表示モード・警告色・更新間隔などの設定は、macOS標準の設定領域に保存します。
 
@@ -160,7 +162,7 @@ bash scripts/test.sh
 <summary>プレビュー用のオプション</summary>
 
 - `--render-status-preview <png> [--dark] [--usage-view] [--hide-all] [--polling-preview] [--reordered-preview] [--exhausted-preview]` … メニューバー表示の画像
-- `--render-preview <png> [--dark] [--usage-view] [--polling-preview] [--expanded-settings] [--reordered-preview] [--exhausted-preview]` … 詳細画面の画像
+- `--render-preview <png> [--dark] [--usage-view] [--polling-preview] [--expanded-settings] [--reordered-preview] [--exhausted-preview] [--update-preview]` … 詳細画面の画像
 - `--show` … 起動直後に詳細画面を開く
 - `--preview --show` … 保存設定に書き込まず、サンプルデータで操作を確認
 

@@ -166,7 +166,11 @@ import Darwin
             return
         }
         let app = NSApplication.shared
-        let delegate = AppDelegate(model: UsageModel(preview: args.contains("--preview")))
+        let model = UsageModel(preview: args.contains("--preview"))
+        if args.contains("--preview"), args.contains("--update-preview") {
+            model.setPreviewUpdate(AvailableUpdate(tag: "v9.9.9", page: UpdateCheck.releasesFallbackURL))
+        }
+        let delegate = AppDelegate(model: model)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
     }
@@ -181,6 +185,9 @@ import Darwin
         if CommandLine.arguments.contains("--reordered-preview") { model.moveProvider(.antigravity, to: 0) }
         model.showsRemaining = !CommandLine.arguments.contains("--usage-view")
         if CommandLine.arguments.contains("--exhausted-preview") { model.codex?.fiveHour = UsageWindow(usedPercent: 100, resetsAt: model.codex?.fiveHour?.resetsAt) }
+        if CommandLine.arguments.contains("--update-preview") {
+            model.setPreviewUpdate(AvailableUpdate(tag: "v9.9.9", page: UpdateCheck.releasesFallbackURL))
+        }
         model.warningSettingsExpanded = CommandLine.arguments.contains("--expanded-settings")
         if CommandLine.arguments.contains("--polling-preview") {
             model.setConfiguration(PollingConfiguration(intervalMinutes: 15), for: .codex)

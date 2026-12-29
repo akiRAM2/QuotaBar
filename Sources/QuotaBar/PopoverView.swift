@@ -29,6 +29,10 @@ struct PopoverView: View {
                 .menuStyle(.borderlessButton).fixedSize().help("オプション")
             }
 
+            if let update = model.availableUpdate {
+                updateNotice(update)
+            }
+
             Picker("表示", selection: $model.showsRemaining) {
                 Text("使用量").tag(false)
                 Text("残量").tag(true)
@@ -64,12 +68,16 @@ struct PopoverView: View {
             }.font(.system(size: 11, weight: .semibold))
             Divider()
             HStack {
-                Link(destination: URL(string: "https://github.com/akiRAM2/QuotaBar")!) {
-                    HStack(spacing: 4) {
-                        Text("akiRAM2 / QuotaBar")
-                        Image(systemName: "arrow.up.right").font(.system(size: 8))
-                    }
-                }.help("GitHubリポジトリを開く")
+                HStack(spacing: 8) {
+                    Link(destination: URL(string: "https://github.com/akiRAM2/QuotaBar")!) {
+                        HStack(spacing: 4) {
+                            Text("akiRAM2 / QuotaBar")
+                            Image(systemName: "arrow.up.right").font(.system(size: 8))
+                        }
+                    }.help("GitHubリポジトリを開く")
+                    Text(UpdateCheck.current.tag)
+                        .monospacedDigit()
+                }
                 Spacer()
                 Button("アプリを終了") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.borderless)
@@ -77,6 +85,27 @@ struct PopoverView: View {
         }
         .padding(20).frame(width: width)
         .background(.regularMaterial)
+    }
+
+    /// Shown only when GitHub has a newer release than this build.
+    private func updateNotice(_ update: AvailableUpdate) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("新しい版 \(update.tag) があります（いまは \(UpdateCheck.current.tag)）")
+                .font(.system(size: 12, weight: .semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Link(destination: update.page) {
+                HStack(spacing: 3) {
+                    Text("リリースページを開く")
+                    Image(systemName: "arrow.up.right").font(.system(size: 9))
+                }
+                .font(.system(size: 11.5))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1))
     }
 
     private func providerCard(_ provider: Provider, snapshot: UsageSnapshot?, error: String?) -> some View {

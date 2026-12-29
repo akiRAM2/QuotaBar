@@ -2,6 +2,18 @@ import Foundation
 import Darwin
 
 enum CLIProcess {
+    /// Finder-launched apps do not inherit the shell's Node.js/Homebrew paths.
+    static func environment(for executable: URL, base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var environment = base
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let paths = [executable.deletingLastPathComponent().path]
+            + (base["PATH"] ?? "").split(separator: ":").map(String.init)
+            + ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        var seen: Set<String> = []
+        environment["PATH"] = paths.filter { seen.insert($0).inserted }.joined(separator: ":")
+        return environment
+    }
+
     static var workspaceDirectory: URL {
         UsageStore().directory.appendingPathComponent("PollingWorkspace", isDirectory: true)
     }

@@ -122,6 +122,39 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(snapshot.weekly?.usedPercent, 49)
     }
 
+    func testCodexLaunchFindsInterpreterBesideExecutable() throws {
+        let bin = try directory()
+        try FileManager.default.createSymbolicLink(atPath: bin.appendingPathComponent("quotabar-test-shell").path,
+                                                  withDestinationPath: "/bin/sh")
+        let executable = bin.appendingPathComponent("codex")
+        let script = """
+        #!/usr/bin/env quotabar-test-shell
+        IFS= read -r initialize
+        echo '{"id":1,"result":{}}'
+        IFS= read -r initialized
+        IFS= read -r request
+        echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":23,"windowDurationMins":300}}}}'
+        IFS= read -r last
+        """
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+
+        let snapshot = try CodexClient().fetch(timeout: 3, executableURL: executable)
+        XCTAssertEqual(snapshot.fiveHour?.usedPercent, 23)
+    }
+
+    func testCLIEnvironmentAddsNodeSearchPathsForFinderLaunch() {
+        let environment = CLIProcess.environment(for: URL(fileURLWithPath: "/opt/homebrew/bin/codex"),
+                                               base: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "KEEP_ME": "preserved"])
+        let paths = environment["PATH"]!.split(separator: ":").map(String.init)
+        XCTAssertEqual(paths.first, "/opt/homebrew/bin")
+        XCTAssertTrue(paths.contains("/usr/local/bin"))
+        XCTAssertTrue(paths.contains(FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin").path))
+        XCTAssertTrue(paths.contains("/usr/bin"))
+        XCTAssertEqual(Set(paths).count, paths.count)
+        XCTAssertEqual(environment["KEEP_ME"], "preserved")
+    }
+
     func testCodexRPCParserIgnoresServerRequestsWithMatchingId() {
         XCTAssertNil(CodexClient.parseRPCResponse(Data(#"{"id":1,"method":"account/chatgptAuthTokens/refresh","params":{}}"#.utf8)))
         XCTAssertNil(CodexClient.parseRPCResponse(Data(#"{"method":"skills/changed","params":{}}"#.utf8)))
