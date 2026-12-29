@@ -149,7 +149,7 @@ final class CodexClient {
         } catch {
             throw LaunchError(message: "Codexの起動に失敗しました。CodexアプリまたはCLIの状態を確認してください。")
         }
-        let clientVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.3"
+        let clientVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.4"
         try send(["id": 1, "method": "initialize", "params": ["clientInfo": [
             "name": "quota_bar", "title": "QuotaBar", "version": clientVersion
         ]]])
