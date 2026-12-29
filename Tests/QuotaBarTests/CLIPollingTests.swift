@@ -39,6 +39,19 @@ final class CLIPollingTests: XCTestCase {
         XCTAssertEqual(snapshot.weekly?.resetsAt, iso.date(from: "2026-12-16T00:00:00Z"))
     }
 
+    func testClaudeParsesWeeklyResetWithExplicitYear() throws {
+        let now = iso.date(from: "2026-12-28T11:00:00Z")!
+        let output = "Current session: 4% used · 2h 10m of 5h · resets Dec 28, 10:50pm (Asia/Tokyo)\r\n"
+            + "Current week (all models): 6% used · day 3 of 7 · resets Jan 2, 2027, 8pm (Asia/Tokyo)\r\n"
+        let snapshot = try ClaudeUsageParser.parse(output, now: now)
+        XCTAssertEqual(snapshot.fiveHour?.resetsAt, iso.date(from: "2026-12-28T13:50:00Z"))
+        XCTAssertEqual(snapshot.weekly?.usedPercent, 6)
+        XCTAssertEqual(snapshot.weekly?.resetsAt, iso.date(from: "2027-01-02T11:00:00Z"))
+        // An explicit year is taken literally, never rolled forward.
+        XCTAssertNil(ClaudeUsageParser.resetDate("Jan 2, 2026, 8pm (Asia/Tokyo)", now: now))
+        XCTAssertNil(ClaudeUsageParser.resetDate("Jan 2, 0000, 8pm (Asia/Tokyo)", now: now))
+    }
+
     func testClaudeParsesOutputWithElapsedSegmentAndNoReset() throws {
         let now = iso.date(from: "2026-12-14T14:30:00Z")!
         let output = "Current session: 0% used · 0m of 5h\n"

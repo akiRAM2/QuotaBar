@@ -25,9 +25,10 @@ enum ClaudeUsageParser {
         return UsageSnapshot(provider: .claude, fiveHour: five, weekly: week, updatedAt: now)
     }
 
-    /// Claude's built-in /usage emits English dates without a year. The process uses TZ=UTC.
+    /// Claude's built-in /usage emits English dates. The year is included only when the reset falls
+    /// in another year, e.g. "Jan 2, 2027, 8pm (UTC)". The process uses TZ=UTC.
     static func resetDate(_ text: String, now: Date) -> Date? {
-        let pattern = #"^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:,| at) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?: \(([^)]+)\))?$"#
+        let pattern = #"^(?:(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)(?: \(([^)]+)\))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         let ns = text as NSString
@@ -36,7 +37,7 @@ enum ClaudeUsageParser {
             return range.location == NSNotFound ? nil : ns.substring(with: range)
         }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = part(6).flatMap { TimeZone(identifier: $0) } ?? TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = part(7).flatMap { TimeZone(identifier: $0) } ?? TimeZone(secondsFromGMT: 0)!
         var components = calendar.dateComponents([.year, .month, .day], from: now)
         let explicitDay = part(1) != nil
         if let month = part(1), let dayText = part(2), let day = Int(dayText) {
@@ -44,13 +45,18 @@ enum ClaudeUsageParser {
             guard let index = months.firstIndex(of: month.lowercased()) else { return nil }
             components.month = index + 1; components.day = day
         }
-        guard let hourText = part(3), let hour = Int(hourText), (1...12).contains(hour) else { return nil }
-        let minute = part(4).flatMap(Int.init) ?? 0
+        let explicitYear = part(3).flatMap(Int.init)
+        if let year = explicitYear {
+            guard let current = components.year, abs(year - current) <= 1 else { return nil }
+            components.year = year
+        }
+        guard let hourText = part(4), let hour = Int(hourText), (1...12).contains(hour) else { return nil }
+        let minute = part(5).flatMap(Int.init) ?? 0
         guard (0...59).contains(minute) else { return nil }
-        components.hour = hour % 12 + (part(5)?.lowercased() == "pm" ? 12 : 0)
+        components.hour = hour % 12 + (part(6)?.lowercased() == "pm" ? 12 : 0)
         components.minute = minute; components.second = 0
         guard var result = calendar.date(from: components) else { return nil }
-        if explicitDay, result < now.addingTimeInterval(-31 * 86400) {
+        if explicitDay, explicitYear == nil, result < now.addingTimeInterval(-31 * 86400) {
             result = calendar.date(byAdding: .year, value: 1, to: result) ?? result
         } else if !explicitDay, result < now.addingTimeInterval(-120) {
             result = calendar.date(byAdding: .day, value: 1, to: result) ?? result
